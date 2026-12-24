@@ -46,10 +46,10 @@ export function createCurtain() {
       void main() {
         // Interpolation can overshoot at the rim of a triangle.
         float up = clamp(vUp, 0., 1.);
-        float threaded = .25 + threads(360.) * .8 + threads(1150.) * .55;
-        float foot = exp(-up * 26.) * .85;
-        float body = exp(-up * 2.6) * (1. - smoothstep(.55, 1., up)) * .30 * threaded;
-        gl_FragColor = emit(vec3(.33, .72, .96) * (foot + body) * uLight * smoothstep(.02, .22, vNear));
+        float threaded = .16 + threads(360.) * .95 + threads(1150.) * .6;
+        // Dim at the ground. A bright foot makes the edge look like the rim of a bowl from afar.
+        float body = smoothstep(-.10, .30, up) * exp(-up * 2.2) * (1. - smoothstep(.55, 1., up)) * .36 * threaded;
+        gl_FragColor = emit(vec3(.33, .72, .96) * body * uLight * smoothstep(.02, .22, vNear));
       }`,
   })
   const mesh = new T.Mesh(geometry, material)

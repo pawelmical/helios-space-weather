@@ -47,8 +47,9 @@ def cloud_cover(cloudy, clear, width=4096):
     with_clouds, without = (np.asarray(sized(picture.convert("RGB"), width), dtype=np.float32) / 255
                             for picture in (cloudy, clear))
     cover = ((with_clouds - without) / np.maximum(1 - without, .08)).min(axis=2)
-    # A thin, even veil is cold ground that the source takes for cloud, in Australia and the Andes.
-    cover = np.clip((cover - .26) / .62, 0, 1)
+    # A thin, even veil is mostly cold ground that the source takes for cloud, as in Australia. Over the
+    # high Andes that ground is as bright as real cloud, so it stays.
+    cover = np.clip((cover - .42) / .46, 0, 1)
     # The source has no clouds near the poles. Let them end softly.
     latitude = np.abs(90 - (np.arange(width // 2) + .5) / (width // 2) * 180)
     cover *= np.clip((63 - latitude) / 9, 0, 1)[:, None]

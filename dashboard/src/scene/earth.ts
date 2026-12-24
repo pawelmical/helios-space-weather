@@ -20,7 +20,8 @@ void main() {
   vec3 ground = textureGrad(uDay, uv, dx, dy).rgb;
   // Ice is almost evenly white on the map. Its own relief is drawn stronger, or it would be a blank sheet.
   float ice = smoothstep(.35, .7, min(ground.r, ground.b));
-  ground = mix(ground, clamp(ground + (ground - textureLod(uDay, uv, 4.).rgb) * 1.5, .05, 1.) * vec3(.84, .94, 1.04), ice);
+  float relief = dot((ground - textureLod(uDay, uv, 4.).rgb) * 1.6 + (textureLod(uDay, uv, 2.).rgb - textureLod(uDay, uv, 6.5).rgb) * 1.8, vec3(.3, .6, .1));
+  ground = mix(ground, clamp(vec3(dot(ground, vec3(.3, .6, .1)) + relief - .06), .05, 1.) * vec3(.84, .94, 1.04), ice);
   float light = dot(n, uSun), day = smoothstep(-.10, .16, light);
 
   // The cloud map is soft from close by. Noise only breaks up edges that are already there.
