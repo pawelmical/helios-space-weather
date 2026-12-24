@@ -1,86 +1,74 @@
-"""Draw the Earth texture of the dashboard from Natural Earth (public domain).
+"""Build the Earth textures of the dashboard from NASA maps.
 
     pip install -r tools/requirements.txt
     python tools/build_earth_map.py
 
-Equirectangular, longitude -180 at the left edge. Red is land, green is populated places,
-blue is ice. Writes earth-4096.webp and earth-2048.webp to dashboard/public/assets.
+Equirectangular, longitude -180 at the left edge. Writes day, night and clouds in three
+widths to dashboard/public/assets.
+
+- Day: Blue Marble Next Generation with topography and bathymetry, December 2004
+- Night: Black Marble 2016, city lights in grey
+- Clouds: NASA/GSFC Scientific Visualization Studio, animation 3615. NASA publishes the same
+  map with and without clouds. The cover is worked out from the two: with clouds = cover +
+  (1 - cover) * without. The map without clouds has only 2048 px. Along a coast the blurred
+  sea or land then differs from the sharp one, but never towards white in all three colours,
+  so the smallest of the three answers leaves no outline.
 """
 import io
-import math
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-import shapefile
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+import numpy as np
+from PIL import Image, ImageFilter
 
 from fetch_storms import OUTPUT, download
 
-SOURCE = "https://naciscdn.org/naturalearth/50m/"
-LAYERS = {
-    "land": "physical/ne_50m_land",
-    "lakes": "physical/ne_50m_lakes",
-    "glaciers": "physical/ne_50m_glaciated_areas",
-    "shelves": "physical/ne_50m_antarctic_ice_shelves_polys",
-    "places": "cultural/ne_50m_populated_places_simple",
+IMAGES = "https://assets.science.nasa.gov/content/dam/science/"
+SOURCES = {
+    "day": "esd/eo/images/bmng/bmng-topography-bathymetry/december/world.topo.bathy.200412.3x5400x2700.jpg",
+    "night": "esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray.jpg",
+    "cloudy": "cds/svs/a000000/a003600/a003615/flat_earth_Largest_still-0330.tif",
+    "clear": "cds/svs/a000000/a003600/a003615/earth_noClouds-0330.tif",
 }
-WIDTH, HEIGHT = 8192, 4096  # drawn at twice the largest output size
+# Smallest first for a quick start, then one of the others: 2048 for small screens.
+WIDTHS = {1024: {"day": 62, "night": 60, "clouds": 55}, 2048: {"day": 66, "night": 60, "clouds": 52}, 4096: {"day": 70, "night": 62, "clouds": 50}}
 ASSETS = OUTPUT.parent / "assets"
+Image.MAX_IMAGE_PIXELS = None
 
 
 def read(name):
-    path = LAYERS[name]
-    archive = zipfile.ZipFile(io.BytesIO(download(f"{SOURCE}{path}.zip")))
-    parts = {kind: io.BytesIO(archive.read(f"{path.split('/')[1]}.{kind}")) for kind in ("shp", "shx", "dbf")}
-    return shapefile.Reader(**parts)
+    return Image.open(io.BytesIO(download(IMAGES + SOURCES[name])))
 
 
-def pixel(longitude, latitude):
-    return (longitude + 180) / 360 * WIDTH, (90 - latitude) / 180 * HEIGHT
+def sized(picture, width):
+    return picture.resize((width, width // 2), Image.Resampling.LANCZOS)
 
 
-def fill(draw, layer, inside, outside):
-    for shape in layer.shapes():
-        geometry = shape.__geo_interface__
-        polygons = geometry["coordinates"]
-        if geometry["type"] == "Polygon":
-            polygons = [polygons]
-        for outline, *holes in polygons:
-            draw.polygon([pixel(*point[:2]) for point in outline], fill=inside)
-            for hole in holes:
-                draw.polygon([pixel(*point[:2]) for point in hole], fill=outside)
+def cloud_cover(cloudy, clear, width=4096):
+    with_clouds, without = (np.asarray(sized(picture.convert("RGB"), width), dtype=np.float32) / 255
+                            for picture in (cloudy, clear))
+    cover = ((with_clouds - without) / np.maximum(1 - without, .08)).min(axis=2)
+    # A thin, even veil is cold ground that the source takes for cloud, in Australia and the Andes.
+    cover = np.clip((cover - .26) / .62, 0, 1)
+    # The source has no clouds near the poles. Let them end softly.
+    latitude = np.abs(90 - (np.arange(width // 2) + .5) / (width // 2) * 180)
+    cover *= np.clip((63 - latitude) / 9, 0, 1)[:, None]
+    return Image.fromarray(np.uint8(cover * 255)).filter(ImageFilter.MedianFilter(3))
 
 
 def main():
-    with ThreadPoolExecutor(len(LAYERS)) as pool:
-        layers = dict(zip(LAYERS, pool.map(read, LAYERS)))
-
-    land, ice, light = (Image.new("L", (WIDTH, HEIGHT)) for _ in range(3))
-    fill(ImageDraw.Draw(land), layers["land"], 255, 0)
-    fill(ImageDraw.Draw(land), layers["lakes"], 0, 255)
-    fill(ImageDraw.Draw(ice), layers["glaciers"], 255, 0)
-    fill(ImageDraw.Draw(ice), layers["shelves"], 255, 0)
-
-    draw = ImageDraw.Draw(light)
-    places = [record.as_dict() for record in layers["places"].records()]
-    for place in sorted(places, key=lambda place: place["pop_max"]):
-        if place["pop_max"] < 50_000:
-            continue
-        size = math.log10(place["pop_max"] / 50_000)  # 0 to about 2.8
-        x, y = pixel(place["longitude"], place["latitude"])
-        radius = 1.5 + 2.4 * size
-        stretch = 1 / max(.2, math.cos(math.radians(place["latitude"])))  # round on the globe
-        draw.ellipse((x - radius * stretch, y - radius, x + radius * stretch, y + radius),
-                     fill=round(95 + 55 * size))
-    light = ImageChops.lighter(light.filter(ImageFilter.GaussianBlur(2)),
-                               light.filter(ImageFilter.GaussianBlur(7)))
-
-    picture = Image.merge("RGB", (land, light, ice))
+    with ThreadPoolExecutor(len(SOURCES)) as pool:
+        maps = dict(zip(SOURCES, pool.map(read, SOURCES)))
+    layers = {
+        "day": maps["day"].convert("RGB"),
+        "night": maps["night"].convert("L"),
+        "clouds": cloud_cover(maps["cloudy"], maps["clear"]),
+    }
     ASSETS.mkdir(parents=True, exist_ok=True)
-    for width in (4096, 2048):
-        path = ASSETS / f"earth-{width}.webp"
-        picture.resize((width, width // 2), Image.Resampling.LANCZOS).save(path, quality=82, method=6)
-        print(path.name, f"{path.stat().st_size / 1024:.0f} kB")
+    for width, qualities in WIDTHS.items():
+        for name, quality in qualities.items():
+            path = ASSETS / f"earth-{name}-{width}.webp"
+            sized(layers[name], width).save(path, quality=quality, method=6)
+            print(path.name, f"{path.stat().st_size / 1000:.0f} kB")
 
 
 if __name__ == "__main__":
