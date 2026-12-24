@@ -1,0 +1,187 @@
+@font-face {
+  font-family: Mona;
+  src: url(/assets/mona-sans-latin.v1.woff2) format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Mona;
+  src: url(/assets/mona-sans-latin-ext.v1.woff2) format('woff2');
+  unicode-range: U+0100-024F;
+  font-weight: 200 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --ink: #edf4f9;
+  --muted: #b4c0ca;
+  --quiet: #93a1ad;
+  --ice: #a4e1fc;
+  --sun: #ffcf99;
+  --hot: #ff8a4c;
+  --line: #91a8ba40;
+  --left: max(3vw, 16px, env(safe-area-inset-left, 0px));
+  --right: max(3vw, 16px, env(safe-area-inset-right, 0px));
+  font: 400 100%/1.45 Mona, 'Helvetica Neue', sans-serif;
+  color: var(--ink);
+  background: #000;
+  scroll-behavior: smooth;
+}
+* { box-sizing: border-box; min-width: 0 }
+body, h1, h2, h3, p, ul { margin: 0 }
+[hidden] { display: none !important }
+a { color: var(--ice); text-underline-offset: 3px }
+button {
+  font: 520 .9375rem/1 Mona, 'Helvetica Neue', sans-serif;
+  min-height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+button:hover { color: var(--ink) }
+button:disabled { opacity: .5; cursor: default }
+:is(button, a, canvas, .scroll):focus-visible { outline: 2px solid var(--ice); outline-offset: 2px }
+
+/* The scene fills the whole width of the first screen. Text lies on the black sky beside the globe:
+   the scene asks how much room the text takes and moves its middle to the rest. */
+#app { min-height: 100svh; display: grid; grid-template: 'head .' auto 'details views' minmax(0, 1fr) 'panel panel' auto / minmax(330px, 34%) minmax(0, 1fr) }
+#space { position: relative; grid-area: 1 / 1 / 3 / 3; min-height: 400px; overflow: hidden }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y }
+/* The picture ends in the black of the page, not in a line. */
+#space::after { content: ''; position: absolute; inset: auto 0 0; height: 72px; background: linear-gradient(#0000, #000); pointer-events: none }
+#scene:active { cursor: grabbing }
+#scene:focus-visible { outline-offset: -4px }
+#marks { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none }
+#marks span {
+  position: absolute; left: 0; top: 0; white-space: pre; color: #dcebf5;
+  font-size: .8125rem; line-height: 1.25; font-weight: 520; text-shadow: 0 0 4px #000, 0 0 10px #000;
+}
+#marks i { position: absolute; left: 0; top: 0; height: 1px; transform-origin: 0 50%; background: #dcebf580 }
+#notice { position: absolute; right: var(--right); top: 40%; width: min(36ch, 50%); color: var(--muted) }
+#head, #details { position: relative; z-index: 1; padding-left: var(--left); pointer-events: none }
+#head { grid-area: head; padding-top: max(26px, env(safe-area-inset-top, 0px)) }
+h1 { font-size: clamp(1.75rem, 2.9vw, 2.875rem); line-height: 1.04; letter-spacing: -.045em; font-weight: 560; margin-bottom: 12px; text-wrap: balance }
+#say { max-width: 44ch; min-height: 4.4em; color: var(--muted) }
+#details { grid-area: details; padding-block: 14px 16px }
+#satellites, #observers { display: grid; gap: 14px }
+#details section { font-size: .875rem; color: var(--muted) }
+#details h2 { font-size: 1.125rem; line-height: 1.3; letter-spacing: -.025em; font-weight: 560; color: var(--ink) }
+#details h2 span { margin-left: .5em; font-size: .875rem; font-weight: 460; letter-spacing: 0; color: var(--quiet) }
+#details .now { font-size: 1rem; font-weight: 520; color: var(--ice) }
+#details .now.hot { color: var(--hot) }
+#details .fine { font-size: .8125rem; color: var(--quiet) }
+#observers { gap: 4px }
+#observers h2 button { display: flex; align-items: baseline; width: 100%; min-height: 32px; padding: 6px 0 2px; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; pointer-events: auto }
+#observers section { position: relative; padding: 0 0 6px 14px }
+/* A line marks the observer whose side of the Sun is lit. */
+#observers section::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--line) }
+#observers section:has([aria-pressed=true])::before { background: var(--ice) }
+#observers section:not(:has([aria-pressed=true])) .more { display: none }
+#views { grid-area: views; z-index: 1; align-self: end; justify-self: center; margin-bottom: 14px }
+
+.choice > div { flex: none; display: flex; gap: 2px; width: max-content; padding: 4px; border: 1px solid var(--line); border-radius: 40px; background: #000000d9 }
+.choice button { flex: none; padding: 0 14px; border-radius: 30px }
+.choice button[aria-pressed=true] { background: #25303b; color: var(--ink) }
+
+#panel { position: relative; z-index: 1; grid-area: panel; display: grid; grid-template-columns: 186px minmax(0, 1fr); gap: 12px 20px; padding: 0 var(--right) 16px var(--left); background: #000 }
+.controls { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px }
+#play { width: 96px; border-radius: 24px; background: var(--sun); color: #1d1206; font-weight: 600 }
+#play:hover:enabled { background: #ffe0bb }
+#speed { width: 5.6em; font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+.flux { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem }
+.flux b { display: block; font-size: 1.875rem; line-height: 1.15; letter-spacing: -.035em; font-weight: 560; color: var(--ink); white-space: nowrap }
+.flux span { display: block }
+#note { grid-column: 1 / -1; min-height: 1.45em; font-size: .8125rem; color: var(--quiet) }
+
+#plot { position: relative; height: 212px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none }
+#plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+#plot input { position: absolute; left: 0; top: 0; height: 100%; margin: 0; opacity: 0; pointer-events: none }
+#plot:has(input:focus-visible) { outline: 2px solid var(--ice); outline-offset: 4px }
+.waiting #plot { opacity: .4 }
+#plot .head { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; background: var(--ink) }
+#plot .hint { position: absolute; top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #000000ee; font-size: .8125rem; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums }
+#plot text { font-size: 13px; fill: var(--quiet); paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round }
+#plot .end { text-anchor: end }
+#plot .day { fill: #dcebf5 }
+#plot .grid { stroke: #91a8ba24 }
+#plot .alert { stroke: #ffcf9988; stroke-dasharray: 4 4 }
+#plot .base { stroke: #91a8ba66 }
+#plot .tooth { fill: #5d7387 }
+#plot .tooth.hot { fill: var(--hot) }
+#plot .curve { fill: none; stroke-linejoin: round }
+#plot .curve.p10 { stroke: #ffc09a; stroke-width: 1.5 }
+#plot .curve.quiet { stroke: #91a8ba80; stroke-width: 1.2 }
+#plot .curve.p100 { stroke: #d5e2ec; stroke-width: 1 }
+#plot .name { text-anchor: end }
+#plot .name.p10 { fill: #ffc09a }
+#plot .name.p100 { fill: #d5e2ec }
+#plot .satellite { fill: #edf4f9; font-weight: 560 }
+#plot .satellite tspan { font-weight: 460 }
+#plot .satellite .key { fill: var(--quiet) }
+#plot .satellite .calm { fill: var(--ice) }
+#plot .sheltered { stroke: var(--ice); stroke-width: 2 }
+#plot .window { fill: #25303b; stroke: #91a8ba66 }
+
+#about { padding: clamp(48px, 8vw, 96px) var(--right) clamp(48px, 8vw, 96px) var(--left); border-top: 1px solid var(--line); color: var(--muted) }
+#about > * { max-width: 760px; margin-inline: auto }
+#about h2 { font-size: clamp(1.75rem, 2.7vw, 2.5rem); font-weight: 540; letter-spacing: -.045em; line-height: 1.12; color: var(--ink); margin-bottom: 16px }
+#about h3 { font-size: 1.25rem; font-weight: 560; letter-spacing: -.03em; color: var(--ink); margin: 40px 0 8px }
+#about p + p, #about .scroll + p, #about p + ul { margin-top: 12px }
+#about ul { padding-left: 1.2em }
+#about li + li { margin-top: 8px }
+#note a { white-space: nowrap }
+.scroll { overflow-x: auto; margin-block: 16px }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums }
+caption { text-align: left; padding-bottom: 8px; color: var(--ink); font-weight: 520 }
+th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-top: 1px solid var(--line) }
+th { font-weight: 520; color: var(--ink) }
+td { min-width: 9em }
+
+@media (max-width: 1160px) and (min-width: 901px) {
+  .choice button { padding: 0 10px; font-size: .875rem }
+  .controls { gap: 10px }
+  #play { width: 84px }
+}
+/* One screen on a laptop: 1280 by 720 and up. */
+@media (min-width: 901px) and (max-height: 820px) {
+  #head { padding-top: 18px }
+  h1 { font-size: clamp(1.625rem, 2.5vw, 2.125rem); margin-bottom: 8px }
+  #say { font-size: .9375rem }
+  #details { padding-block: 8px 10px }
+  #satellites { gap: 8px }
+  #plot { height: 180px }
+  #panel { gap: 8px 20px; padding-bottom: 10px }
+}
+@media (max-width: 900px) {
+  #app { display: flex; flex-direction: column; min-height: 0 }
+  #head { padding-right: var(--right) }
+  #say { max-width: 60ch; min-height: 4.4em }
+  #space { flex: none; height: min(94vw, 50svh); min-height: 0 }
+  #space:has(#scene[hidden]) { height: auto; padding: 16px var(--right) 16px var(--left) }
+  #notice { position: static; width: auto }
+  #space::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 28px; background: linear-gradient(#000, #0000); pointer-events: none }
+  #space::after { height: 40px }
+  #views { align-self: stretch; margin: 6px 0 14px }
+  .choice { display: flex; overflow-x: auto; scrollbar-width: none; padding-inline: var(--left) var(--right) }
+  #panel { grid-template: 'play flux' 48px 'speed flux' auto 'plot plot' auto 'storms storms' auto 'field field' auto 'note note' auto / auto minmax(0, 1fr); gap: 12px }
+  .controls { display: contents }
+  #storms, #field { margin-inline: calc(-1 * var(--left)) calc(-1 * var(--right)) }
+  #storms { grid-area: storms }
+  #field { grid-area: field }
+  #play { grid-area: play }
+  #speed { grid-area: speed; margin-top: -6px; text-align: center }
+  .flux { grid-area: flux; text-align: right }
+  .flux b { font-size: 1.5rem }
+  #plot { grid-area: plot; height: 310px }
+  #note { grid-area: note }
+  #details { padding: 20px var(--right) 32px var(--left); border-top: 1px solid var(--line) }
+  #satellites, #observers { grid-template-columns: 1fr 1fr; gap: 20px }
+  #observers section .more { display: block !important }
+  #observers h2 button { min-height: 44px }
+}
+@media (max-width: 560px) {
+  #say { min-height: 5.8em }
+  #details h2 span { display: block; margin-left: 0 }
+  #details #observers h2 span { margin-left: .5em }
+  #observers { grid-template-columns: 1fr; gap: 8px }
+  #views { overflow: visible }
+  #views > div { width: 100%; display: grid; grid-template-columns: 1fr 1fr; border-radius: 28px }
+}
+@media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto } }

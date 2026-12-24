@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+- `dashboard/`: an interactive page that replays three measured solar proton storms (July 2000, October 2003, September 2017) and live NOAA data over the orbits of Suncatcher M1 and Starcloud-1. It shows when each satellite is beyond the edge of Earth's magnetic shelter. The hours of exposure are a model estimate, probably on the high side
+- A view of the HELIOS concept with observers at L1, L4 and L5. It is an idea for a mission, not a flying one
+- `tools/fetch_storms.py` and `tools/build_earth_map.py`: fetch and check the storm data, build the Earth maps
+- `.github/workflows/pages.yml`: tests the dashboard and publishes it to GitHub Pages
+
 ## [3.0.0-dev] - 2026-12-24
 
 HELIOS is being rebuilt around a new question: when protecting a computer in orbit from a solar storm is worth the cost. This entry covers stage 0, the clean-up. There are no v3 results yet.
