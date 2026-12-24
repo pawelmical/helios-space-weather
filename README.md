@@ -70,6 +70,6 @@ pytest tests/test_orbits.py
 
 ## Author
 
-Paweł Micał · [LinkedIn](https://www.linkedin.com/in/paweł-micał-0483bb38a) · MIT License
+Paweł Micał · [LinkedIn](https://www.linkedin.com/in/pawel-mical) · MIT License
 
 *Research project. Not for operational use.*
