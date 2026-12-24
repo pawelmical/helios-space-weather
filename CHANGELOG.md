@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## [3.0.0-dev] - 2026-12-24
+
+HELIOS is being rebuilt around a new question: when protecting a computer in orbit from a solar storm is worth the cost. This entry covers stage 0, the clean-up. There are no v3 results yet.
+
+### Withdrawn
+- The v2 Bz prediction, severity accuracy, warning time and dose results. See `legacy/v2/ERRATA.md`
+
+### Added
+- `legacy/v2/ERRATA.md`: what was wrong in v2, where it was published and how to check it
+- `legacy/v2/autopsy/`: script, data and figure showing that the v2 model returns about -55 nT for nearly every fast full-halo CME
+- `tests/`: tests for the v2 autopsy and for the L1 halo orbit
+- `requirements-dev.txt`
+
+### Changed
+- All v2 code, data, outputs and documents moved to `legacy/v2/`. The state before the move is tagged `v2.1-archive`
+- `README.md` rewritten for v3
+- `requirements.txt` lists only what the orbit code needs. The v2 list is in `legacy/v2/requirements.txt`
+- The whitepaper and both appendices open with an errata page
+- The Colab notebook is marked as an archived demo. It stops with an error if the model is missing, instead of showing made-up predictions, and no longer reports the v2 metrics or PASS/FAIL results
+
+### Fixed
+- `run_final_validation.py` restored to the version that produced the published v2 results. It had been broken since commit `6bb4f95`
+
+### Removed
+- Pitch deck, built on the withdrawn results
+- `docs/METRIC_CALCULATION_TRACE.md`, unfinished notes with contradictory numbers
+
 ## [1.1.0] - 2026-02-28
 
 ### Fixed
