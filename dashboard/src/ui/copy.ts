@@ -36,7 +36,8 @@ export const title = (view: View, live: boolean) =>
 // How fast the replay runs.
 export const speed = (minutesPerSecond: number, following: boolean) => following ? 'real time' : `1 s = ${minutesPerSecond} min`
 
-export const CONCEPT = 'Mission concept, not flying yet. Three observers would watch the Sun from different sides, to show where a storm starts and whether its magnetic path is likely to lead to Earth.'
+export const CONCEPT = 'Mission concept, not flying yet. Three observers on different sides of the Sun would show where a storm starts and whether its magnetic path is likely to lead to Earth.'
+export const TYPICAL_PATH = 'The path drawn here is typical. It does not start at this flare.'
 
 // What happens at a moment of a past storm.
 export function story(storm: Storm, now: Date, value: number | null, starcloud: Summary) {

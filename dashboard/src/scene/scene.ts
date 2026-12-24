@@ -9,6 +9,7 @@ import { createFinish } from './finish.ts'
 import { createLabels, type Mark } from './labels.ts'
 import { createNear } from './near.ts'
 import { createStars } from './sky.ts'
+import { createSaver, STEPS } from './saver.ts'
 import { createSnow, snowfall } from './snow.ts'
 import { createSpacecraft } from './spacecraft.ts'
 
@@ -53,20 +54,19 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
   const finish = createFinish(renderer), snow = createSnow(margin)
   const turn = { yaw: 0, pitch: 0 }, frame: Frame = { width: 0, height: 0, left: 0, bottom: 0 }
   let view: View | undefined, cut = true, calm = 1, shown: SceneState | undefined, disposed = false
-  // Steps down when the device cannot keep up: glow, then resolution, then detail and streaks.
-  let saving = 0, slow = 0, samples = 0, first = 0, settled = false
-  const quality = () => saving < 2 ? 1 : Math.max(.5, .8 ** (saving - 1))
+  const saver = createSaver(), step = () => STEPS[saver.level]!
 
   function resize() {
     const width = canvas.clientWidth, height = canvas.clientHeight
     if (!width || !height) return
     // Bound the shaded area on very large screens.
-    const ratio = Math.min(Math.min(2, devicePixelRatio) * quality(), Math.sqrt(4.2e6 / (width * height)))
+    const ratio = Math.min(Math.min(2, devicePixelRatio) * step().sharpness, Math.sqrt(4.2e6 / (width * height)))
     Object.assign(frame, { width, height }, clear())
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
     finish.resize(width, height, ratio)
-    finish.glow = saving < 1
+    finish.glow = step().glow
+    canvas.dataset.saving = String(saver.level) // for tests
     for (const size of [viewport.value, snow.viewport]) size.set(width, height)
     cut = true
     // Setting the size clears the canvas. Draw at once, so no empty frame is shown.
@@ -103,37 +103,20 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     return [...marks, { text: 'Typical magnetic path to Earth', at: concept.path, dy: 58 }]
   }
 
-  // It never climbs back within a visit, unless three steps bring nothing: then the screen itself is
-  // limited, for example to 30 pictures a second in a battery saver, and full quality costs nothing.
-  function govern(gap: number) {
-    if (settled) return
-    if (gap > 250) { samples = slow = 0; return }
-    samples++
-    slow += gap
-    if (samples < 45) return
-    const average = slow / samples
-    if (average > 24 && saving < 5) {
-      first ||= average
-      if (saving === 3 && average > first * .9) { saving = 0; settled = true } else saving++
-      resize()
-    }
-    samples = slow = 0
-  }
-
   function draw(state: SceneState, elapsed: number) {
     if (!frame.width) return false
     if (state.view !== view) { turn.yaw = turn.pitch = 0; Object.assign(frame, clear()) }
     const changedView = state.view !== view
     view = state.view
     shown = state
-    const helios = view === 'helios', ride = view === 'ride', fine = saving < 3
+    const helios = view === 'helios', ride = view === 'ride', fine = step().detail
     const [suncatcher] = state.orbits as [Orbit, Orbit], still = cut || state.reduced
     // Seen from Suncatcher M1 the streaks thin out as soon as it is back in the shelter.
     const rain = ride && !state.exposed ? .1 : 1
     calm = still || changedView ? rain : T.MathUtils.damp(calm, rain, 4, elapsed)
     let moving = Math.abs(calm - rain) > .01
     if (helios) moving = concept.update({ ...state, octaves: fine ? 4 : 2, elapsed: still ? 0 : elapsed }) || moving
-    else near.update({ ...state, ride, octaves: ride ? fine ? 4 : 2 : 0, rain: calm * (saving < 4 ? 1 : .5) })
+    else near.update({ ...state, ride, octaves: ride ? fine ? 4 : 2 : 0, rain: calm * step().streaks })
     near.fleet[0]!.trail.mesh.visible = !ride
     near.showGoes(view === 'goes')
     const sun = sunDirection(state.date), path = {
@@ -191,15 +174,16 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     for (const texture of textures) texture.dispose()
     textures = sharp
     LAYERS.forEach((name, i) => { maps[name].value = sharp[i]! })
+    saver.rest()
     changed()
   }).catch(error => console.warn('The sharp maps are unavailable. The small ones stay.', error))
 
   return {
     open: camera.open, skip: camera.skip,
     // Draws one frame. True while the camera is still moving and needs another one.
-    draw(state: SceneState, elapsed: number, gap: number) {
+    draw(state: SceneState, elapsed: number) {
       const moving = draw(state, elapsed)
-      govern(gap)
+      if (saver.watch(elapsed)) resize()
       return moving
     },
     dispose() {

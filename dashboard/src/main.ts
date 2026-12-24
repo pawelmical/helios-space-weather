@@ -1,3 +1,4 @@
+import { createClock } from './clock.ts'
 import { readCurrentElements, type CurrentElements } from './data/elements.ts'
 import { readSnapshot, readStorms, type Snapshot } from './data/files.ts'
 import { readLive, STALE_MINUTES, type Live } from './data/live.ts'
@@ -35,7 +36,8 @@ function start(storms: Storm[], snapshot: Snapshot) {
   let live: { data: Live, replay: Replay, orbits: Orbit[], elements: CurrentElements } | undefined
   let liveFailed = false, liveBusy = false
   let summaries: Summary[] = []
-  let request = 0, last = 0 // animation frame
+  const clock = createClock()
+  let request = 0 // animation frame
 
   const storm = () => storms.find(({ id }) => id === state.show)
   function replayOf(entry: Storm) {
@@ -148,7 +150,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
     else { state.minute = replay.minutes - 1; state.playing = false }
   }
 
-  function paint(elapsed: number, gap: number) {
+  function paint(elapsed: number) {
     const replay = current(), past = storm()
     if (state.following && replay) state.minute = (Date.now() - replay.start.getTime()) / 60e3
     const ended = past && replay && state.minute >= replay.minutes - 1.5
@@ -190,7 +192,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
       say(node, copy.sighting(angle))
       node.classList.toggle('hot', angle !== null && angle >= 90)
     })
-    say(text, state.view === 'helios' ? `${copy.CONCEPT}${past ? '' : ' Pick a past storm to see its flare from each side.'}`
+    say(text, state.view === 'helios' ? `${copy.CONCEPT}${past ? ` ${copy.TYPICAL_PATH}` : ' Pick a past storm to see its flare from each side.'}`
       : past && replay && state.view === 'ride' && value !== null ? copy.ride(shelterAt(replay.flights[0]!, state.minute, state.edge), value >= ALERT_PFU, !reduced.matches)
       : past ? copy.story(past, now, value, summaries[1]!)
         : live && !liveFailed ? copy.liveStory(live.data.latest, live.data.series.spacecraft, new Date(), STALE_MINUTES)
@@ -203,21 +205,21 @@ function start(storms: Storm[], snapshot: Snapshot) {
       exposed: replay ? shelterAt(replay.flights[0]!, state.minute, state.edge).open : false, pfu: value ?? 0, seconds: state.seconds, reduced: reduced.matches,
       date: replay ? new Date(replay.orbitStart.getTime() + offset) : now, orbits: past || !live ? saved : live.orbits,
       spacecraft: replay?.series.spacecraft ?? 'GOES', flare, brightness: since < 0 ? 0 : .35 + .65 * Math.exp(-since / 300),
-    }, elapsed, gap) ?? false
+    }, elapsed) ?? false
   }
 
   function tick(now: number) {
     request = 0
-    const gap = now - last, elapsed = Math.min(.05, Math.max(0, gap / 1000))
-    last = now
+    const elapsed = clock.step(now)
     advance(elapsed)
-    if (paint(elapsed, gap) || state.playing) schedule()
+    if (paint(elapsed) || state.playing) schedule()
+    else clock.rest()
   }
   function schedule() {
     if (!request && !document.hidden) request = requestAnimationFrame(tick)
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { cancelAnimationFrame(request); request = 0 } else schedule()
+    if (document.hidden) { cancelAnimationFrame(request); request = 0; clock.rest() } else schedule()
   })
   play.addEventListener('click', () => {
     const replay = current()
