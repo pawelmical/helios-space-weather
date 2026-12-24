@@ -53,7 +53,8 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
   const near = createNear(viewport, margin, maps, craft, stars), concept = createConcept(viewport, maps, craft, stars)
   const finish = createFinish(renderer), snow = createSnow(margin)
   const turn = { yaw: 0, pitch: 0 }, frame: Frame = { width: 0, height: 0, left: 0, bottom: 0 }
-  let view: View | undefined, cut = true, calm = 1, shown: SceneState | undefined, disposed = false
+  let view: View | undefined, cut = true, calm = 1, settle = true, shown: SceneState | undefined, disposed = false
+  const away = [false, false] // satellites behind the globe
   const saver = createSaver(), step = () => STEPS[saver.level]!
 
   function resize() {
@@ -61,6 +62,8 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     if (!width || !height) return
     // Bound the shaded area on very large screens.
     const ratio = Math.min(Math.min(2, devicePixelRatio) * step().sharpness, Math.sqrt(4.2e6 / (width * height)))
+    // A new size moves the names at once. A change of sharpness does not touch them.
+    settle ||= width !== frame.width || height !== frame.height
     Object.assign(frame, { width, height }, clear())
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
@@ -74,22 +77,35 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
   }
 
   function nearMarks(state: SceneState): Mark[] {
-    if (state.view === 'goes') return [{ text: `${state.spacecraft} ${state.flare ? 'measured' : 'measures'} the protons here`, at: near.goes, dy: -34 }]
+    if (state.view === 'goes') return [{ id: 'goes', text: `${state.spacecraft} ${state.flare ? 'measured' : 'measures'} the protons here`, at: near.goes, dy: -34 }]
     if (state.view !== 'earth') return []
-    // Behind the globe a satellite is out of sight. Its name then goes to the nearest visible stretch of its path.
+    const eye = camera.lens.position, right = new T.Vector3().setFromMatrixColumn(camera.lens.matrixWorld, 0)
+    // Behind the globe a satellite is out of sight. Its name then goes to the visible end of its path.
     const marks: Mark[] = near.fleet.map(({ place }, i) => {
-      const name = ['Suncatcher M1', 'Starcloud-1'][i]!, orbit = state.orbits[i]!, eye = camera.lens.position
-      if (!labels.hidden(place, eye)) return { text: name, at: place, beside: true }
-      const path = Array.from({ length: 24 }, (_, k) => near.along(orbit, state.date, -k / 24 * orbit.minutesPerTurn)).filter(point => !labels.hidden(point, eye))
-      const across = new T.Vector3().setFromMatrixColumn(camera.lens.matrixWorld, 0).multiplyScalar(i ? -1 : 1)
-      return { text: `${name} orbit`, at: path.reduce((best, point) => point.dot(across) > best.dot(across) ? point : best, path[0] ?? place), beside: true }
+      const id = ['Suncatcher M1', 'Starcloud-1'][i]!, orbit = state.orbits[i]!
+      // Two limits, so that a satellite at the rim of the globe does not change its name back and forth.
+      away[i] = labels.hidden(place, eye, away[i] ? 1 : .96)
+      if (!away[i]) return { id, text: id, at: place, beside: true }
+      return { id, text: `${id} orbit`, at: pathEnd(orbit, state.date, right.clone().multiplyScalar(i ? -1 : 1)), beside: true }
     })
-    // The name of the edge goes to its right end as seen by the camera.
-    const right = new T.Vector3().setFromMatrixColumn(camera.lens.matrixWorld, 0)
-    const turns = Array.from({ length: 36 }, (_, i) => near.edgePoint(state.edge, i / 18 * Math.PI))
-    if (!frame.left) right.negate() // the other end, away from the name of Suncatcher M1
-    const end = turns.reduce((best, point) => point.dot(right) > best.dot(right) ? point : best)
-    return [...marks, { text: 'Edge of the\nmagnetic shelter', at: end.multiplyScalar(1.02), beside: true }]
+    // The name of the edge goes to its right end as seen by the camera, on a narrow screen to the
+    // other end, away from the name of Suncatcher M1. The edge is a circle, so the end is exact.
+    if (!frame.left) right.negate()
+    const [a, b, c] = [0, .5, 1].map(turn => near.edgePoint(state.edge, turn * Math.PI).dot(right)) as [number, number, number]
+    const end = near.edgePoint(state.edge, Math.atan2(b - (a + c) / 2, (a - c) / 2))
+    return [...marks, { id: 'edge', text: 'Edge of the\nmagnetic shelter', at: end.multiplyScalar(1.02), beside: true }]
+  }
+  // The point of the last turn that lies farthest in a direction and in sight. Between the samples it
+  // follows a parabola, so it moves smoothly.
+  function pathEnd(orbit: Orbit, date: Date, direction: T.Vector3) {
+    const count = 24, eye = camera.lens.position
+    const point = (k: number) => near.along(orbit, date, -k / count * orbit.minutesPerTurn)
+    const path = Array.from({ length: count }, (_, k) => point(k)), far = path.map(spot => spot.dot(direction))
+    const seen = path.map(spot => !labels.hidden(spot, eye))
+    const best = far.reduce((top, value, k) => seen[k] && (top < 0 || value > far[top]!) ? k : top, -1)
+    if (best < 0) return path[0]!
+    const before = far[(best + count - 1) % count]!, after = far[(best + 1) % count]!, bend = before - 2 * far[best]! + after
+    return bend < 0 ? point(best + clamp((before - after) / 2 / bend, -.5, .5)) : path[best]!
   }
 
   function conceptMarks(state: SceneState): Mark[] {
@@ -129,7 +145,8 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     const falling = ride && state.exposed && !state.reduced ? snowfall(state.pfu, frame.width * frame.height) : 0
     moving = snow.draw(renderer, falling, state.seconds, elapsed, cut || changedView || state.reduced) || moving
     cut = false
-    labels.show(helios ? conceptMarks(state) : nearMarks(state), camera.lens, frame, !helios)
+    moving = labels.show(helios ? conceptMarks(state) : nearMarks(state), camera.lens, frame, !helios, elapsed, settle || state.reduced) || moving
+    settle = false
     return moving
   }
 
