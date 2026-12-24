@@ -27,6 +27,9 @@ Thumbs.db
 # Claude AI session data
 .claude/
 
+# Node packages
+node_modules/
+
 # Build artifacts
 *.egg-info/
 dist/
@@ -48,6 +51,7 @@ logs/
 
 # Data files (large) - except the archived v2 data and results
 *.json
+!dashboard/**/*.json
 !legacy/v2/data/bastille_goes8_data.json
 !legacy/v2/output/final_validation_results.json
 !legacy/v2/output/mvp_results/
