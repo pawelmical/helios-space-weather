@@ -6,8 +6,8 @@ import { glow, noise } from './glsl.ts'
 // Styled after extreme-ultraviolet solar images: mottled plasma, bright active regions,
 // dark filaments and a limb that brightens because more corona lies along the line of sight.
 const surface = /* glsl */`
-uniform float uTime, uFlare;
-uniform vec3 uSite;
+uniform float uTime, uFlare, uSeeing;
+uniform vec3 uSite, uSeen;
 uniform int uOctaves;
 varying vec3 vWorld, vNormal2;
 ${noise}
@@ -46,15 +46,19 @@ void main() {
   heat *= .74 + .34 * mu;
   vec3 light = ramp(heat);
   light += vec3(1., .47, .13) * pow(1. - mu, 2.6) * (.62 + mottle * .9);
-  gl_FragColor = vec4(pow(1. - exp(-light * 1.45), vec3(1. / 1.18)), 1.);
+  // The half that a chosen observer can see stays lit, up to 90° from the point below it.
+  float seen = dot(n, uSeen), line = exp(-pow(seen / .012, 2.));
+  light = pow(1. - exp(-light * 1.45), vec3(1.86)) * 1.5;
+  light *= mix(1., mix(.045, 1.12, smoothstep(-.012, .012, seen)), uSeeing);
+  gl_FragColor = vec4(light + vec3(.37, .75, .97) * line * uSeeing * .8, 1.);
 }`
 
 // Brightness of the outer corona falls with r^-2.5, the same exponent HELIOS uses for the
 // background in the archived generate_synthetic_cme_images(). Streamers are sampled in world space, so
 // they stay attached to the Sun when the camera moves.
 const corona = /* glsl */`
-uniform float uTime, uRadius, uFlare;
-uniform vec3 uSite;
+uniform float uTime, uRadius, uFlare, uSeeing;
+uniform vec3 uSite, uSeen;
 varying vec3 vWorld;
 ${noise}
 ${glow}
@@ -72,16 +76,17 @@ void main() {
   float inner = exp(-(r - 1.) * 9.5) * (.75 + .5 * noise(dir * 8. + slow * 3.));
   float edge = 1. - smoothstep(2.2, 4.6, r);
   float flare = uFlare * exp(-distance(closest / uRadius, uSite) * 3.1);
-  vec3 light = vec3(1., .60, .27) * body * .40 * edge + vec3(1., .44, .11) * inner * .85 + vec3(1., .74, .42) * flare * .8;
+  vec3 light = vec3(1., .60, .27) * body * .17 * edge + vec3(1., .40, .09) * inner * .42 + vec3(1., .74, .42) * flare * .5;
+  light *= mix(1., mix(.25, 1., smoothstep(-.35, .35, dot(dir, uSeen))), uSeeing);
   gl_FragColor = emit(light);
 }`
 
 export function createSun() {
   const time = { value: 0 }, flare = { value: 0 }, octaves = { value: 4 }
-  const site = { value: new T.Vector3(1, 0, 0) }
+  const site = { value: new T.Vector3(1, 0, 0) }, seen = { value: new T.Vector3(1, 0, 0) }, seeing = { value: 0 }
   const geometry = new T.SphereGeometry(DRAWN.sun, 72, 48)
   const material = new T.ShaderMaterial({
-    uniforms: { uTime: time, uFlare: flare, uSite: site, uOctaves: octaves },
+    uniforms: { uTime: time, uFlare: flare, uSite: site, uSeen: seen, uSeeing: seeing, uOctaves: octaves },
     vertexShader: /* glsl */`
       varying vec3 vWorld, vNormal2;
       void main() {
@@ -93,7 +98,7 @@ export function createSun() {
   })
   const halo = new T.PlaneGeometry(2, 2)
   const haloMaterial = new T.ShaderMaterial({
-    uniforms: { uTime: time, uFlare: flare, uSite: site, uRadius: { value: DRAWN.sun } },
+    uniforms: { uTime: time, uFlare: flare, uSite: site, uSeen: seen, uSeeing: seeing, uRadius: { value: DRAWN.sun } },
     vertexShader: /* glsl */`
       uniform float uRadius;
       varying vec3 vWorld;
@@ -119,6 +124,11 @@ export function createSun() {
       time.value = seconds
       flare.value = flareAmount
       octaves.value = detail
+    },
+    // Where the chosen observer stands, and how far the other half is dimmed.
+    look(from: T.Vector3, amount: number) {
+      seen.value.copy(from).normalize()
+      seeing.value = amount
     },
     dispose() { for (const item of [geometry, material, halo, haloMaterial]) item.dispose() },
   }

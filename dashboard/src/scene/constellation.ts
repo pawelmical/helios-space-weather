@@ -5,7 +5,7 @@ export type Vec = readonly [number, number, number]
 
 // At true scale L1 sits inside the enlarged Earth and the Sun is a pinprick.
 // Angles are true. Radii and the L1 distance are drawn schematically.
-export const DRAWN = { sun: .2, earth: .078, l1: .85 } as const
+export const DRAWN = { sun: .34, earth: .085, l1: .85 } as const
 
 // North is +y. Longitude grows counterclockwise seen from the north, so L4 leads Earth.
 export function place(longitude: number, au: number): Vec {

@@ -24,7 +24,7 @@ void main() {
 }`
 
 // The path of one satellite over its last turn, redrawn as time moves. Constant width on screen.
-export function createTrail(viewport: T.IUniform) {
+export function createTrail(viewport: T.IUniform, width: number) {
   const geometry = new T.BufferGeometry(), count = (SEGMENTS + 1) * 2
   const attribute = (size: number) => new T.BufferAttribute(new Float32Array(count * size), size).setUsage(T.DynamicDrawUsage)
   const position = attribute(3), ahead = attribute(3), tint = attribute(3), side = attribute(1)
@@ -34,7 +34,7 @@ export function createTrail(viewport: T.IUniform) {
   for (const [name, values] of Object.entries({ position, ahead, tint, side })) geometry.setAttribute(name, values)
   geometry.setIndex(index)
   const material = new T.ShaderMaterial({
-    uniforms: { uViewport: viewport, uWidth: { value: 2.2 } }, vertexShader: vertex, fragmentShader: fragment,
+    uniforms: { uViewport: viewport, uWidth: { value: width } }, vertexShader: vertex, fragmentShader: fragment,
     transparent: true, depthWrite: false, side: T.DoubleSide,
   })
   const mesh = new T.Mesh(geometry, material)

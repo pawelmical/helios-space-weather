@@ -3,7 +3,7 @@ import { readSnapshot, readStorms, type Snapshot } from './data/files.ts'
 import { readLive, STALE_MINUTES, type Live } from './data/live.ts'
 import { SHELTER_EDGES } from './physics/field.ts'
 import { ALERT_PFU, sampleAt, type Storm } from './physics/flux.ts'
-import { OBSERVERS, viewingAngle } from './physics/observers.ts'
+import { OBSERVERS, viewingAngle, type ObserverId } from './physics/observers.ts'
 import { createOrbit, replayStart, type Orbit } from './physics/orbit.ts'
 import { createReplay, shelterAt, summarize, type Replay, type Summary } from './replay.ts'
 import type { View } from './scene/camera.ts'
@@ -14,7 +14,9 @@ import { $, choice, el, say } from './ui/dom.ts'
 import { observerPanels, satellitePanels } from './ui/panels.ts'
 import { createTimeline } from './ui/timeline.ts'
 
-const SPEED = 12 // replayed minutes per second
+// Replayed minutes per second. A pass through the open zone takes about 16 minutes, so the ride
+// is slower, or it would be over in a second.
+const SPEED: Record<View, number> = { earth: 12, goes: 12, helios: 12, ride: 3 }
 const LEAD_IN = 45 // minutes shown before the storm reaches alert level
 const REFRESH_MS = 5 * 60e3
 const LIVE = 'live'
@@ -27,6 +29,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
     show: storms[0]!.id, edge: 60 as number, view: 'earth' as View,
     minute: 0, playing: !reduced.matches,
     following: false, // the live view keeps up with the clock
+    chosen: null as ObserverId | null, // HELIOS observer whose side of the Sun is lit
     seconds: 40, // clock of the clouds, protons and other motion without data
   }
   let live: { data: Live, replay: Replay, orbits: Orbit[], elements: CurrentElements } | undefined
@@ -47,7 +50,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
   // ---- page ----
   const play = $<HTMLButtonElement>('#play'), title = $('#title'), text = $('#say'), note = $('#note span')
   const satellites = satellitePanels($('#satellites'), snapshot.elements.map(entry => Number(entry.INCLINATION)), copy.ESTIMATE)
-  const observers = observerPanels($('#observers'))
+  const observers = observerPanels($('#observers'), id => { state.chosen = id; schedule() })
   const timeline = createTimeline($('#plot'), minute => {
     state.minute = minute
     state.following = state.show === LIVE && minute >= current()!.minutes - 5
@@ -62,7 +65,15 @@ function start(storms: Storm[], snapshot: Snapshot) {
   const showEdge = choice($('#field'), 'Magnetic field', SHELTER_EDGES.map(({ edge, name }) => ({ value: edge as number, name })),
     edge => { state.edge = edge; refresh() })
   const about = createAbout($('#about'), storms, snapshot)
-  const stage = createStage($<HTMLCanvasElement>('#scene'), $('#marks'), $('#notice'), `${import.meta.env.BASE_URL}assets/`, () => schedule())
+  // The first picture opens in Earth's shadow and travels to its place. Any action ends that.
+  let opening = !reduced.matches
+  const beside = matchMedia('(min-width: 901px)')
+  const stage = createStage($<HTMLCanvasElement>('#scene'), $('#marks'), $('#notice'), `${import.meta.env.BASE_URL}assets/`,
+    () => beside.matches ? { left: $('#say').getBoundingClientRect().right, bottom: $('#views').offsetHeight + 14 } : { left: 0, bottom: 0 },
+    () => schedule(), scene => { if (opening) scene.open(); opening = false })
+  for (const name of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) {
+    addEventListener(name, () => { opening = false; stage.scene?.skip() }, { once: true, passive: true })
+  }
 
   function select(id: string) {
     state.show = id
@@ -103,14 +114,15 @@ function start(storms: Storm[], snapshot: Snapshot) {
     timeline.show(replay, state.edge)
     $('#satellites').hidden = concept
     $('#observers').hidden = !concept
+    $('#field').hidden = concept // the shelter plays no part there
     say(title, copy.title(state.view, state.show === LIVE))
     say(note, concept ? 'The HELIOS view shows true angles but not true sizes or distances. Protons and flare are illustrative.' : notes())
     document.documentElement.classList.toggle('waiting', !replay)
     schedule()
   }
   function notes() {
-    const simple = 'Simplified: dipole field with a fixed shelter edge. Proton streaks are illustrative.'
-    if (storm()) return `Measured: GOES protons above 10 and 100 MeV (NOAA NCEI). Orbits: CelesTrak, saved ${copy.longDay(new Date(snapshot.retrieved))}, flown as if the storm came that day. ${simple}`
+    const simple = state.view === 'ride' ? 'Satellite, proton streaks and camera snow are illustrative.' : 'Simplified: dipole field, fixed shelter edge. Proton streaks are illustrative.'
+    if (storm()) return `Measured: GOES protons (NOAA NCEI). Orbits: CelesTrak, ${copy.longDay(new Date(snapshot.retrieved))}, as if the storm came that day. ${simple}`
     if (!live) return simple
     const { fresh, retrieved } = live.elements, when = copy.moment(new Date(retrieved))
     return `Measured: ${live.data.series.spacecraft} protons (NOAA SWPC), refreshed every 5 minutes. ${fresh
@@ -130,7 +142,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
     if (!state.playing) return
     state.seconds += elapsed
     if (!replay || state.following) return
-    state.minute += elapsed * SPEED
+    state.minute += elapsed * SPEED[state.view]
     if (state.minute < replay.minutes - 1) return
     if (state.show === LIVE) state.following = true
     else { state.minute = replay.minutes - 1; state.playing = false }
@@ -142,6 +154,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
     const ended = past && replay && state.minute >= replay.minutes - 1.5
     say(play, state.playing ? 'Pause' : ended ? 'Replay' : 'Play')
     play.disabled = !replay
+    say($('#speed'), copy.speed(SPEED[state.view], state.following))
 
     const offset = state.minute * 60e3
     const now = replay ? new Date(replay.start.getTime() + offset) : new Date()
@@ -150,8 +163,9 @@ function start(storms: Storm[], snapshot: Snapshot) {
 
     if (replay) {
       say($('#flux'), value === null ? 'No measurement' : copy.pfu(value))
-      const clock = measured ? `measured ${copy.moment(measured)}` : copy.moment(now)
-      say($('#clock'), value === null ? clock : `${clock}, ${copy.level(value)}`)
+      say($('#clock'), copy.moment(measured ?? now))
+      say($('#by'), value === null ? '' : `measured by ${replay.series.spacecraft}`)
+      say($('#level'), value === null ? '' : copy.level(value))
       timeline.move(state.minute, now, value)
       satellites.forEach((panel, i) => {
         const where = shelterAt(replay.flights[i]!, state.minute, state.edge), hot = value === null ? null : value >= ALERT_PFU
@@ -164,6 +178,8 @@ function start(storms: Storm[], snapshot: Snapshot) {
     } else {
       say($('#flux'), '')
       say($('#clock'), '')
+      say($('#level'), '')
+      say($('#by'), '')
       for (const { state: line, next, total, estimate } of satellites) {
         for (const node of [line, next, total]) say(node, '')
         estimate.hidden = true
@@ -175,6 +191,7 @@ function start(storms: Storm[], snapshot: Snapshot) {
       node.classList.toggle('hot', angle !== null && angle >= 90)
     })
     say(text, state.view === 'helios' ? `${copy.CONCEPT}${past ? '' : ' Pick a past storm to see its flare from each side.'}`
+      : past && replay && state.view === 'ride' && value !== null ? copy.ride(shelterAt(replay.flights[0]!, state.minute, state.edge), value >= ALERT_PFU, !reduced.matches)
       : past ? copy.story(past, now, value, summaries[1]!)
         : live && !liveFailed ? copy.liveStory(live.data.latest, live.data.series.spacecraft, new Date(), STALE_MINUTES)
           : liveFailed ? copy.LIVE_FAILED : copy.LIVE_LOADING)
@@ -182,7 +199,8 @@ function start(storms: Storm[], snapshot: Snapshot) {
     // Minutes since the flare is taken to light up, an hour before the protons reach alert level.
     const since = past ? (now.getTime() - Date.parse(past.onset)) / 60e3 + 60 : -1
     return stage.scene?.draw({
-      view: state.view, edge: state.edge, pfu: value ?? 0, seconds: state.seconds, reduced: reduced.matches,
+      view: state.view, edge: state.edge, chosen: state.chosen,
+      exposed: replay ? shelterAt(replay.flights[0]!, state.minute, state.edge).open : false, pfu: value ?? 0, seconds: state.seconds, reduced: reduced.matches,
       date: replay ? new Date(replay.orbitStart.getTime() + offset) : now, orbits: past || !live ? saved : live.orbits,
       spacecraft: replay?.series.spacecraft ?? 'GOES', flare, brightness: since < 0 ? 0 : .35 + .65 * Math.exp(-since / 300),
     }, elapsed, gap) ?? false

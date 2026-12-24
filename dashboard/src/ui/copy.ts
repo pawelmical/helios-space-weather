@@ -33,6 +33,9 @@ export const level = (value: number) => LEVELS[stormLevel(value)]!
 export const title = (view: View, live: boolean) =>
   view === 'helios' ? 'Three observers for one solar storm.' : live ? 'Two computers in orbit. The Sun right now.' : 'Two computers in orbit. One solar storm.'
 
+// How fast the replay runs.
+export const speed = (minutesPerSecond: number, following: boolean) => following ? 'real time' : `1 s = ${minutesPerSecond} min`
+
 export const CONCEPT = 'Mission concept, not flying yet. Three observers would watch the Sun from different sides, to show where a storm starts and whether its magnetic path is likely to lead to Earth.'
 
 // What happens at a moment of a past storm.
@@ -68,6 +71,13 @@ export function nextChange({ open, change }: { open: boolean, change: number | n
   // A first touch of the edge days from now says more about the model than about the satellite.
   if (change === null || change > 1440) return ''
   return open ? `Back in shelter in ${duration(Math.max(1, change))}.` : `Next open-zone pass in ${duration(Math.max(1, change))}.`
+}
+// The headline of the ride: what the shelter does for Suncatcher M1 at this moment.
+export function ride(where: { open: boolean, change: number | null }, hot: boolean | null, snow: boolean) {
+  const place = shelter(where.open, hot), next = nextChange(where)
+  const line = `Suncatcher M1 is ${place[0]!.toLowerCase()}${place.slice(1)}. ${next}`.trim()
+  if (where.open && hot) return snow ? `${line} White dots and lines: protons hitting a camera, illustrative.` : line
+  return hot && !where.open ? `${line} Earth’s magnetic field turns the protons away.` : line
 }
 export function total(summary: Summary, edge: number, live: boolean) {
   const period = live ? 'Last three days' : 'This storm'

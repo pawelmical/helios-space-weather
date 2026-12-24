@@ -38,7 +38,13 @@ float fbm(vec3 p, int octaves) {
 }
 `
 
-// Light added to the page behind the canvas: colour without coverage.
+// Loose effects fade out towards the column of text on the left. `x` is a place in the picture, -1 to 1,
+// and `margin` the share of the picture that the text takes.
+export const quiet = /* glsl */`
+float quiet(float x, float margin) { return margin > 0. ? mix(.12, 1., smoothstep(margin * .8, margin * 1.35, x * .5 + .5)) : 1.; }
+`
+
+// Light added to what is behind it. Values are linear and may exceed 1: finish.ts maps the tones.
 export const glow = /* glsl */`
-vec4 emit(vec3 light) { return vec4(1. - exp(-light), 0.); }
+vec4 emit(vec3 light) { return vec4(light, 0.); }
 `

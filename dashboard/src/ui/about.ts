@@ -52,8 +52,12 @@ export function createAbout(host: HTMLElement, storms: Storm[], snapshot: { retr
       ['One shelter edge is used for all energies and for the whole storm.'],
       ['The South Atlantic Anomaly, cosmic rays and error counts are not included. Exposed does not mean that a computer failed.'],
       ['Old storms are flown on the orbits of December 2026. Neither satellite was in space at that time.'],
-      ['Proton streaks, clouds and the shapes and sizes of the satellites are illustrative. So is the place of the GOES satellite on its ring.'],
+      ['Proton streaks and the shapes and sizes of the satellites are illustrative. So is the place of the GOES satellite on its ring.'],
+      ['The clouds are not the weather of the storm. They come from one NASA map with data from July 2007, which has no clouds near the poles. A faint light is added to the night side.'],
+      ['The timeline has a logarithmic scale. A pass drawn twice as high does not mean twice the flux.'],
       ['In the HELIOS view the angles are true, but sizes and the distance to L1 are not. The tilt of the Sun’s axis is left out, so angles are given as “about”. The moment when the flare lights up is illustrative.'])),
+    block('Snow on the camera',
+      p('In the Suncatcher view white dots and lines appear when the satellite leaves the shelter during a storm. The more protons were measured, the more of them. This happens to real cameras: in October 2003 the images of the SOHO probe filled with such a ', link('snowstorm', 'https://soho.nascom.nasa.gov/hotshots/2003_10_28/'), '. ESA shows ', link('one of these images', 'https://www.esa.int/ESA_Multimedia/Images/2016/12/Impact_of_a_solar_storm_28_October_2003'), '. Our effect is illustrative. It is not a picture from Suncatcher M1.')),
     block('The HELIOS concept',
       p('HELIOS is an idea for a mission. No HELIOS satellite is flying. The view shows what three observers could see during the storms above.'),
       list(
@@ -63,7 +67,7 @@ export function createAbout(host: HTMLElement, storms: Storm[], snapshot: { retr
         ['The magnetic path to Earth is drawn for a typical solar wind of 400 km/s. The real path changes from day to day.'],
         ['Flare positions come from the ', link('NOAA event list', storms[0]!.noaa.url), `: ${storms.map(({ title, noaa }) => `${title} ${noaa.flare.label}`).join(', ')}. For September 2017 `, link('arXiv:1902.03969', 'https://arxiv.org/abs/1902.03969'), ' gives S08W88. L5 could not see the flare from either position.'])),
     block('An earlier version', p('Version 2 of HELIOS contained results that turned out to be wrong. They are withdrawn and explained in the ', link('errata', REPOSITORY + 'legacy/v2/ERRATA.md'), '. Nothing from them is used here.')),
-    block('Credits', p('Map: ', link('Natural Earth', 'https://www.naturalearthdata.com/'), ', public domain. Font: Mona Sans (', link('licence', `${import.meta.env.BASE_URL}assets/OFL.txt`), '). Software: three.js (', link('licence', `${import.meta.env.BASE_URL}assets/Three-LICENSE.txt`), ') and satellite.js (', link('licence', `${import.meta.env.BASE_URL}assets/satellite.js-LICENSE.txt`), '). The page has no analytics and sets no cookies. Live now asks NOAA and CelesTrak directly and keeps orbits in this browser for two hours.')),
+    block('Credits', p('Earth: NASA. Day map ', link('Blue Marble', 'https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/'), ' by Reto Stöckli, NASA Earth Observatory. Night map ', link('Black Marble 2016', 'https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/'), ', NASA Earth Observatory. Clouds worked out from ', link('two maps', 'https://science.nasa.gov/svs/equirectangular-projected-earth-for-largest-3/'), ' of the NASA/Goddard Space Flight Center Scientific Visualization Studio. NASA does not endorse this page. Font: Mona Sans (', link('licence', `${import.meta.env.BASE_URL}assets/OFL.txt`), '). Software: three.js (', link('licence', `${import.meta.env.BASE_URL}assets/Three-LICENSE.txt`), ') and satellite.js (', link('licence', `${import.meta.env.BASE_URL}assets/satellite.js-LICENSE.txt`), '). The page has no analytics and sets no cookies. Live now asks NOAA and CelesTrak directly and keeps orbits in this browser for two hours.')),
   )
   return {
     // Rows follow the storms, columns the three scenarios.

@@ -2,9 +2,11 @@ import * as T from 'three'
 import { DEGREE, EARTH_RADIUS_KM, geomagneticPole, invariantLatitude, type Vector } from '../physics/field.ts'
 import { ALERT_PFU } from '../physics/flux.ts'
 import { earthAngle, sunDirection, toInertial, type Orbit } from '../physics/orbit.ts'
-import { createEarth } from './earth.ts'
+import { createCurtain } from './curtain.ts'
+import { createEarth, type Maps } from './earth.ts'
 import { createTrail } from './orbits.ts'
-import { createCage, createProtons, createStars } from './protons.ts'
+import { createCage, createProtons } from './protons.ts'
+import { createSunlight, type createStars } from './sky.ts'
 import type { createSpacecraft } from './spacecraft.ts'
 
 const ICE = new T.Color(0x8fd2f0), HOT = new T.Color(0xff7d3c)
@@ -19,17 +21,17 @@ const axes = ({ x, y, z }: Vector) => new T.Vector3(x, z, -y)
 // 0 without protons, 1 for the strongest storm in the archive.
 export const strength = (pfu: number) => clamp(Math.log10(Math.max(1, pfu)) / 4.5, 0, 1)
 
-export type NearState = { date: Date, orbits: Orbit[], edge: number, pfu: number, seconds: number, detail: number }
+export type NearState = { date: Date, orbits: Orbit[], edge: number, pfu: number, seconds: number, ride: boolean, octaves: number, rain: number }
 
 // Earth with its magnetic shelter and the satellites, in the inertial frame.
-export function createNear(viewport: T.IUniform, map: T.IUniform<T.Texture>, craft: ReturnType<typeof createSpacecraft>, stars: ReturnType<typeof createStars>) {
+export function createNear(viewport: T.IUniform, margin: T.IUniform<number>, maps: Maps, craft: ReturnType<typeof createSpacecraft>, stars: ReturnType<typeof createStars>) {
   const scene = new T.Scene()
-  const earth = createEarth({ radius: 1, haze: .09, centre: ORIGIN, map, segments: 128 })
-  const protons = createProtons(), cage = createCage(), field = new T.Group()
-  field.add(protons.mesh, cage.mesh)
+  const earth = createEarth({ radius: 1, haze: .09, centre: ORIGIN, maps, segments: 160 })
+  const protons = createProtons(margin), cage = createCage(margin), curtain = createCurtain(), sunlight = createSunlight(margin), field = new T.Group()
+  field.add(protons.mesh, cage.mesh, curtain.mesh)
   earth.globe.add(field)
   const fleet = (['suncatcher', 'starcloud'] as const).map(kind => {
-    const body = craft.build(kind), trail = createTrail(viewport)
+    const body = craft.build(kind), trail = createTrail(viewport, kind === 'suncatcher' ? 2.6 : 1.3)
     body.scale.setScalar(1.35)
     scene.add(body, trail.mesh)
     return { body, trail, place: new T.Vector3() }
@@ -40,8 +42,9 @@ export function createNear(viewport: T.IUniform, map: T.IUniform<T.Texture>, cra
     new T.Vector3(Math.cos(i / 100 * Math.PI), 0, Math.sin(i / 100 * Math.PI)).multiplyScalar(GEO_RADIUS))
   const ring = new T.Line(new T.BufferGeometry().setFromPoints(ringPoints),
     new T.LineBasicMaterial({ color: 0x5f8ba6, transparent: true, opacity: .55 }))
-  const lamp = new T.DirectionalLight(0xfff0dd, 3.4)
-  scene.add(earth.group, goes, ring, stars.build(), lamp, new T.HemisphereLight(0xb9d3ea, 0x4a5a6c, 2.2))
+  const lamp = new T.DirectionalLight(0xfff0dd, 2.5)
+  scene.add(earth.group, goes, ring, stars.build(), sunlight.mesh, lamp, new T.AmbientLight(0x9fc4e6, .9))
+  scene.environment = craft.surroundings
 
   const at = (orbit: Orbit, date: Date) => {
     const place = toInertial(orbit.position(date), earthAngle(date))
@@ -53,15 +56,19 @@ export function createNear(viewport: T.IUniform, map: T.IUniform<T.Texture>, cra
     scene, fleet, goes: goes.position,
     // GOES flies far outside the other views and would only get in the way.
     showGoes(shown: boolean) { goes.visible = ring.visible = shown },
-    update({ date, orbits, edge, pfu, seconds, detail }: NearState) {
+    update({ date, orbits, edge, pfu, seconds, ride, octaves, rain }: NearState) {
       const angle = earthAngle(date), pole = geomagneticPole(date), sky = toInertial(pole, angle), power = strength(pfu)
       const sun = axes(sunDirection(date))
-      earth.update({ seconds, angle, sun, pole: axes(pole), edge, storm: power * power, detail })
+      earth.update({ angle, sun, close: ride, octaves })
+      sunlight.direction.value.copy(sun)
       field.quaternion.setFromUnitVectors(UP, axes(pole))
       protons.uniforms.uTime.value = seconds
       protons.uniforms.uEdge.value = edge
-      protons.uniforms.uAmount.value = power ** 1.6
+      protons.uniforms.uAmount.value = power ** 1.6 * rain
       cage.update(edge)
+      cage.mesh.visible = !ride
+      curtain.uniforms.uEdge.value = edge
+      curtain.uniforms.uLight.value = ride ? .55 : 1
       lamp.position.copy(sun).multiplyScalar(10)
 
       fleet.forEach(({ body, trail, place }, i) => {
@@ -71,7 +78,7 @@ export function createNear(viewport: T.IUniform, map: T.IUniform<T.Texture>, cra
           const hot = pfu >= ALERT_PFU && invariantLatitude({ x: spot.x * EARTH_RADIUS_KM, y: spot.y * EARTH_RADIUS_KM, z: spot.z * EARTH_RADIUS_KM }, sky) > edge
           // The path fades behind the satellite, but an open stretch stays bright.
           const light = .5 + .5 * clamp((share - .55) / .45, 0, 1)
-          return { point: axes(spot), color: (hot ? HOT : ICE).clone().multiplyScalar(hot ? Math.max(.9, light) : light) }
+          return { point: axes(spot), color: (hot ? HOT : ICE).clone().multiplyScalar(hot ? 1.5 * Math.max(.9, light) : light) }
         })
         place.copy(axes(at(orbit, date)))
         out.copy(place).normalize()
@@ -80,6 +87,8 @@ export function createNear(viewport: T.IUniform, map: T.IUniform<T.Texture>, cra
         side.crossVectors(forward, out)
         body.position.copy(place)
         body.quaternion.setFromRotationMatrix(basis.makeBasis(forward, out, side))
+        // Reflections show Earth below Suncatcher M1, the only one seen from close by.
+        if (!i) scene.environmentRotation.setFromQuaternion(body.quaternion)
       })
       const station = Math.atan2(-sun.z, sun.x) + GOES_PLACE
       goes.position.set(Math.cos(station), 0, -Math.sin(station)).multiplyScalar(GEO_RADIUS)
@@ -93,7 +102,7 @@ export function createNear(viewport: T.IUniform, map: T.IUniform<T.Texture>, cra
     // Where a satellite is a few minutes earlier or later, for the camera that rides with it.
     along: (orbit: Orbit, date: Date, minutes: number) => axes(at(orbit, new Date(date.getTime() + minutes * 60e3))),
     dispose() {
-      for (const part of [earth, protons, cage, ...fleet.map(({ trail }) => trail)]) part.dispose()
+      for (const part of [earth, protons, cage, curtain, sunlight, ...fleet.map(({ trail }) => trail)]) part.dispose()
       ring.geometry.dispose()
       ring.material.dispose()
     },

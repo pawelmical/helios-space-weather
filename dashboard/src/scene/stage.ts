@@ -2,7 +2,8 @@ import type { Scene } from './scene.ts'
 
 // Lifetime of the 3D view. Without WebGL, or when the context is lost, the page says so and
 // everything else keeps working.
-export function createStage(canvas: HTMLCanvasElement, host: HTMLElement, notice: HTMLElement, assets: string, changed: () => void) {
+export function createStage(canvas: HTMLCanvasElement, host: HTMLElement, notice: HTMLElement, assets: string,
+  clear: () => { left: number, bottom: number }, changed: () => void, opened: (scene: Scene) => void) {
   let scene: Scene | undefined, loading = false, generation = 0, visible = true
 
   function close(message: string) {
@@ -19,15 +20,16 @@ export function createStage(canvas: HTMLCanvasElement, host: HTMLElement, notice
     loading = true
     const current = generation
     try {
-      const context = canvas.getContext('webgl2', { antialias: true })
+      const context = canvas.getContext('webgl2', { antialias: false })
       if (!context || context.isContextLost()) {
         return close('The 3D view needs WebGL 2, which this browser does not offer. The timeline and all numbers work without it.')
       }
       canvas.hidden = false
       const { mountScene } = await import('./scene.ts')
-      const next = await mountScene(canvas, context, host, assets, changed)
+      const next = await mountScene(canvas, context, host, assets, clear, changed)
       if (current !== generation) return next.dispose()
       scene = next
+      opened(next)
       notice.hidden = true
       changed()
     } catch (error) {

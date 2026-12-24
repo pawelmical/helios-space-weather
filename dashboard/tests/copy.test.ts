@@ -28,6 +28,15 @@ test('Starcloud-1 near 56° is "at the edge", never "never"', () => {
   assert.equal(copy.nextChange({ open: false, change: 5000 }), '')
 })
 
+test('the ride says where Suncatcher M1 is and what the snow means', () => {
+  assert.equal(copy.ride({ open: true, change: 8.2 }, true, true),
+    'Suncatcher M1 is in the proton stream. Back in shelter in 8 min. White dots and lines: protons hitting a camera, illustrative.')
+  assert.doesNotMatch(copy.ride({ open: true, change: 8 }, true, false), /White/)
+  assert.equal(copy.ride({ open: false, change: 24 }, true, true),
+    'Suncatcher M1 is inside the shelter. Next open-zone pass in 24 min. Earth’s magnetic field turns the protons away.')
+  assert.equal(copy.ride({ open: true, change: 5 }, false, true), 'Suncatcher M1 is in the open zone, no storm. Back in shelter in 5 min.')
+})
+
 test('viewing angles are approximate and hidden flares are not seen', () => {
   assert.equal(copy.sighting(17.8), 'Sees this flare, about 18° off centre')
   assert.equal(copy.sighting(83.1), 'Sees this flare at the edge, about 83°')

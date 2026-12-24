@@ -1,13 +1,13 @@
 import * as T from 'three'
 import { additive } from './blend.ts'
-import { glow } from './glsl.ts'
+import { glow, quiet } from './glsl.ts'
 
 const { degToRad, seededRandom } = T.MathUtils
-const STREAKS = 4200
+const STREAKS = 3000
 
 // Illustrative streaks that run down the open field lines into both polar zones.
 // Along a dipole line r = L sin²θ, so a streak that lands at θ0 passes sin θ = sqrt(r) sin θ0.
-export function createProtons() {
+export function createProtons(margin: T.IUniform<number>) {
   const seeds: number[] = [], share: number[] = [], tail: number[] = []
   for (let i = 0; i < STREAKS; i++) {
     const landing = seededRandom(), turn = seededRandom() * Math.PI * 2, phase = seededRandom()
@@ -22,11 +22,12 @@ export function createProtons() {
   geometry.setAttribute('position', new T.Float32BufferAttribute(seeds, 3))
   geometry.setAttribute('share', new T.Float32BufferAttribute(share, 1))
   geometry.setAttribute('tail', new T.Float32BufferAttribute(tail, 1))
-  const uniforms = { uTime: { value: 0 }, uEdge: { value: 60 }, uAmount: { value: 0 } }
+  const uniforms = { uTime: { value: 0 }, uEdge: { value: 60 }, uAmount: { value: 0 }, uMargin: margin }
   const material = new T.ShaderMaterial({
     uniforms, ...additive,
     vertexShader: /* glsl */`
-      uniform float uTime, uEdge, uAmount;
+      uniform float uTime, uEdge, uAmount, uMargin;
+      ${quiet}
       attribute float share, tail;
       varying float vLight;
       void main() {
@@ -38,14 +39,19 @@ export function createProtons() {
         float colatitude = asin(min(1., sqrt(r) * landing));
         vec3 point = vec3(sin(colatitude) * cos(position.y), hemisphere * cos(colatitude), sin(colatitude) * sin(position.y)) * r;
         vLight = step(share, uAmount) * smoothstep(0., .3, run) * (.35 + .65 * tail) * mix(1., .45, smoothstep(2., 6., r));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(point, 1.);
+        // The last stretch above the air is the brightest.
+        vLight *= 1. + 1.6 * exp(-(r - 1.) * 14.);
+        vec4 seen = modelViewMatrix * vec4(point, 1.);
+        gl_Position = projectionMatrix * seen;
+        // Streaks right in front of the lens would cross the whole picture.
+        vLight *= smoothstep(.12, .7, -seen.z) * quiet(gl_Position.x / gl_Position.w, uMargin);
       }`,
     fragmentShader: /* glsl */`
       varying float vLight;
       ${glow}
       void main() {
         if (vLight < .01) discard;
-        gl_FragColor = emit(vec3(1., .60, .30) * vLight);
+        gl_FragColor = emit(vec3(1., .42, .12) * vLight * 1.15);
       }`,
   })
   const mesh = new T.LineSegments(geometry, material)
@@ -55,8 +61,22 @@ export function createProtons() {
 }
 
 // Magnetic field lines at the edge of the shelter, y along the dipole.
-export function createCage() {
-  const material = new T.LineBasicMaterial({ color: 0x6fb6d8, opacity: .2, transparent: true, depthWrite: false, blending: T.AdditiveBlending })
+export function createCage(margin: T.IUniform<number>) {
+  const material = new T.ShaderMaterial({
+    uniforms: { uMargin: margin }, ...additive,
+    vertexShader: /* glsl */`
+      uniform float uMargin;
+      varying float vLight;
+      ${quiet}
+      void main() {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        vLight = quiet(gl_Position.x / gl_Position.w, uMargin);
+      }`,
+    fragmentShader: /* glsl */`
+      varying float vLight;
+      ${glow}
+      void main() { gl_FragColor = emit(vec3(.16, .47, .69) * vLight * .16); }`,
+  })
   const mesh = new T.LineSegments(new T.BufferGeometry(), material)
   let drawn = 0
   return {
@@ -79,15 +99,4 @@ export function createCage() {
     },
     dispose() { mesh.geometry.dispose(); material.dispose() },
   }
-}
-
-export function createStars() {
-  const points: number[] = []
-  for (let i = 0; i < 1500; i++) {
-    const height = seededRandom() * 2 - 1, turn = seededRandom() * Math.PI * 2, flat = Math.sqrt(1 - height * height)
-    points.push(flat * Math.cos(turn) * 40, height * 40, flat * Math.sin(turn) * 40)
-  }
-  const geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  const material = new T.PointsMaterial({ color: 0x8fa3b5, size: 1.4, sizeAttenuation: false, transparent: true, opacity: .7 })
-  return { build: () => new T.Points(geometry, material), dispose() { geometry.dispose(); material.dispose() } }
 }

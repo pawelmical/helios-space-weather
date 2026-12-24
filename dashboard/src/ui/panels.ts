@@ -3,9 +3,9 @@ import { el } from './dom.ts'
 
 // The text blocks beside the 3D view. main.ts fills in the lines that change.
 function block(host: HTMLElement, name: string, detail: string, facts: string[]) {
-  const state = el('p', { class: 'now' }), more = facts.map(text => el('p', {}, text))
-  host.append(el('section', {}, el('h2', {}, name, el('span', {}, detail)), state, ...more))
-  return { state, more }
+  const state = el('p', { class: 'now' }), more = facts.map(text => el('p', {}, text)), title = el('h2', {}, name, el('span', {}, detail))
+  host.append(el('section', {}, title, state, ...more))
+  return { title, state, more }
 }
 
 // `tilts` are the inclinations from the orbital elements, in degrees.
@@ -22,8 +22,25 @@ const OBSERVER_TEXT: Record<ObserverId, [string, string, string]> = {
   l4: ['HELIOS L4', '60° ahead of Earth', 'Faces the side whose magnetic path leads to Earth.'],
   l5: ['HELIOS L5', '60° behind Earth', 'Sees active regions days before they face Earth.'],
 }
-export const observerPanels = (host: HTMLElement) =>
-  (['l1', 'l4', 'l5'] as const).map(id => {
+// The name of an observer is a button. It lights the side of the Sun that this observer sees:
+// for as long as the pointer rests on it, or until it is pressed again.
+export function observerPanels(host: HTMLElement, choose: (id: ObserverId | null) => void) {
+  let pressed: ObserverId | null = null
+  const panels = (['l1', 'l4', 'l5'] as const).map(id => {
     const [name, detail, fact] = OBSERVER_TEXT[id]
-    return block(host, name, detail, [fact]).state
+    const { title, state, more } = block(host, name, detail, [fact])
+    more[0]!.className = 'more'
+    const button = el('button', { type: 'button', 'aria-pressed': 'false', 'data-observer': id })
+    button.append(...title.childNodes)
+    title.replaceChildren(button)
+    button.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') choose(id) })
+    button.addEventListener('pointerleave', () => choose(pressed))
+    button.addEventListener('click', () => {
+      pressed = pressed === id ? null : id
+      for (const other of panels) other.button.setAttribute('aria-pressed', String(other.id === pressed))
+      choose(pressed)
+    })
+    return { id, button, state }
   })
+  return panels.map(({ state }) => state)
+}
