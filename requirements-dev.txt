@@ -1,0 +1,2 @@
+# Test dependencies. Install together with requirements.txt
+pytest
