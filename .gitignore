@@ -30,6 +30,9 @@ Thumbs.db
 # Node packages
 node_modules/
 
+# Dashboard screenshots
+dashboard/screenshots/
+
 # Build artifacts
 *.egg-info/
 dist/

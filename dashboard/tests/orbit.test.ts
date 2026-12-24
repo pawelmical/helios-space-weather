@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEGREE, geomagneticPole, toLatLon } from '../src/physics/field.ts'
 import { latitudeTrack, measureExposure } from '../src/physics/exposure.ts'
-import { createOrbit, replayStart, type Orbit } from '../src/physics/orbit.ts'
+import { createOrbit, replayStart, sunDirection, type Orbit } from '../src/physics/orbit.ts'
 import { elements, near, snapshotDate, starcloud, suncatcher } from './files.ts'
 
 test('satellite.js reads a six-digit catalogue number', () => {
@@ -68,4 +68,11 @@ test('a replay keeps the time of day of the storm', () => {
   const start = replayStart(new Date('2000-07-14T06:00Z'), new Date('2026-12-24T11:27Z'))
   assert.equal(start.toISOString(), '2026-12-24T06:00:00.000Z')
   assert.ok(geomagneticPole(start).z > 0)
+})
+
+test('the Sun stands where the almanac puts it', () => {
+  const winter = sunDirection(new Date('2026-12-24T00:00Z')), spring = sunDirection(new Date('2026-03-20T14:46Z'))
+  near(Math.asin(winter.z) / DEGREE, -23.42, .05, 'declination on 24 December')
+  near(Math.asin(spring.z) / DEGREE, 0, .05, 'declination at the March equinox')
+  near(Math.atan2(spring.y, spring.x) / DEGREE, 0, .05, 'right ascension at the March equinox')
 })

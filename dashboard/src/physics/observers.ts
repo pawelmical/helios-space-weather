@@ -7,6 +7,7 @@ export const OBSERVERS = [
   { id: 'l4', name: 'L4', west: 60 },
   { id: 'l5', name: 'L5', west: -60 },
 ] as const
+export type ObserverId = typeof OBSERVERS[number]['id']
 
 // Angle between a flare site and the direction to an observer. Beyond 90° the site is hidden.
 // Every observer is placed in the plane of the Sun's equator. The real tilt, up to 7.25°,

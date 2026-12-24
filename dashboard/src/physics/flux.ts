@@ -3,27 +3,29 @@ export const ALERT_PFU = 10 // the level at which NOAA counts a radiation storm 
 
 export type Channel = 'p10' | 'p100' // protons above 10 and above 100 MeV
 type Peak = { time: string, pfu: number }
-export type Storm = {
-  id: string, title: string, spacecraft: string
+// A run of 5-minute averages, from an archive file or from the live feed. Null means no data.
+export type Series = { title: string, spacecraft: string, start: string, stepMinutes: number } & Record<Channel, (number | null)[]>
+export type Storm = Series & {
+  id: string
   source: { url: string, retrieved: string, sha256: string, columns: Record<Channel, string> }
-  start: string, stepMinutes: number, onset: string, peak10: Peak, peak100: Peak
+  onset: string, peak10: Peak, peak100: Peak
   noaa: {
     url: string, retrieved: string, onset: string, peak: string, peakPfu: number
     flare: { label: string, latitude: number, west: number }
   }
-} & Record<Channel, (number | null)[]>
+}
 
-export const minutesIn = (storm: Storm) => storm.p10.length * storm.stepMinutes
+export const minutesIn = (series: Series) => series.p10.length * series.stepMinutes
 
 // The 5-minute average that covers a moment. Null where the archive has no data.
-export function sampleAt(storm: Storm, channel: Channel, minute: number) {
-  const value = storm[channel][Math.floor(minute / storm.stepMinutes)]
-  if (value === undefined) throw new RangeError(`Minute ${minute} is outside the ${storm.title} data`)
+export function sampleAt(series: Series, channel: Channel, minute: number) {
+  const value = series[channel][Math.floor(minute / series.stepMinutes)]
+  if (value === undefined) throw new RangeError(`Minute ${minute} is outside the ${series.title} data`)
   return value
 }
 
-export function aboveAlertLevel(storm: Storm, minute: number) {
-  const value = sampleAt(storm, 'p10', minute)
+export function aboveAlertLevel(series: Series, minute: number) {
+  const value = sampleAt(series, 'p10', minute)
   return value !== null && value >= ALERT_PFU
 }
 
