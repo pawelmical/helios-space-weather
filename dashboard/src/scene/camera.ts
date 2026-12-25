@@ -59,6 +59,8 @@ export function createCamera() {
   const now: Goal = { position: new T.Vector3(), target: new T.Vector3(), up: UP.clone(), fov: 32 }
   const centre = { x: 0, y: 0 }
   const room: Frame = { width: 0, height: 0, left: 0, bottom: 0 } // the frame the camera has settled on so far
+  // What was left of the way when the camera caught up with the satellite. It fades, so there is no jerk.
+  const rest = { position: new T.Vector3(), target: new T.Vector3() }
   let current: View | undefined, arrived = false, clock = 0
   const turnBetween = new T.Quaternion(), still = new T.Quaternion()
 
@@ -87,6 +89,7 @@ export function createCamera() {
       current = view
       const locked = view === 'ride' && arrived
       const share = jump || locked || opening ? 1 : 1 - Math.exp(-3.4 * elapsed)
+      const keep = jump ? 0 : Math.exp(-3.4 * elapsed)
       const from = now.position.length(), to = goal.position.length()
       if (share === 1) now.position.copy(goal.position)
       else {
@@ -97,8 +100,16 @@ export function createCamera() {
       now.target.lerp(goal.target, share)
       now.up.lerp(goal.up, share).normalize()
       now.fov += (goal.fov - now.fov) * share
+      if (locked) for (const key of ['position', 'target'] as const) {
+        rest[key].multiplyScalar(keep)
+        if (rest[key].length() < 1e-5) rest[key].set(0, 0, 0)
+        now[key].add(rest[key])
+      }
       const near = now.position.distanceTo(goal.position) < (view === 'ride' ? .02 : .002) && now.target.distanceTo(goal.target) < .01
-      if (near) arrived = true
+      if (near && !arrived) {
+        arrived = true
+        for (const key of ['position', 'target'] as const) rest[key].subVectors(now[key], goal[key])
+      }
       lens.up.copy(now.up)
       lens.position.copy(now.position)
       // The picture is laid out for `room` and kept at the top left of the canvas, px for px.
@@ -115,7 +126,8 @@ export function createCamera() {
       lens.projectionMatrix.elements[9]! -= centre.y * tall + 1 - tall
       lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert()
       lens.updateMatrixWorld()
-      return !near || opening > 0 || !settled
+      const fading = view === 'ride' && arrived && rest.position.length() + rest.target.length() > 0
+      return !near || opening > 0 || !settled || fading
     },
   }
 }
