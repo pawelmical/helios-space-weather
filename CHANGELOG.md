@@ -10,6 +10,7 @@
 
 ### Fixed
 - The 3D view no longer turns black for moments. Rounding could make a pixel at the middle of the globe or the Sun "not a number", and the glow spread it over the whole picture. The glow now leaves such pixels out
+- The globe no longer jumps when a text beside the picture takes another line, when the quality changes, or when the browser brings a lost 3D view back
 
 ## [3.0.0-dev] - 2026-12-24
 

@@ -1,10 +1,11 @@
-import type { Scene } from './scene.ts'
+import type { Pose, Scene } from './scene.ts'
 
 // Lifetime of the 3D view. Without WebGL, or when the context is lost, the page says so and
 // everything else keeps working.
 export function createStage(canvas: HTMLCanvasElement, host: HTMLElement, notice: HTMLElement, assets: string,
   clear: () => { left: number, bottom: number }, changed: () => void, opened: (scene: Scene) => void) {
   let scene: Scene | undefined, loading = false, generation = 0, visible = true
+  const pose: Pose = { view: undefined, yaw: 0, pitch: 0 }
 
   function close(message: string) {
     generation++
@@ -26,7 +27,7 @@ export function createStage(canvas: HTMLCanvasElement, host: HTMLElement, notice
       }
       canvas.hidden = false
       const { mountScene } = await import('./scene.ts')
-      const next = await mountScene(canvas, context, host, assets, clear, changed)
+      const next = await mountScene(canvas, context, host, assets, clear, changed, pose)
       if (current !== generation) return next.dispose()
       scene = next
       opened(next)

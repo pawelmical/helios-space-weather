@@ -6,7 +6,7 @@ export type Turn = { yaw: number, pitch: number }
 export type Frame = { width: number, height: number, left: number, bottom: number }
 type Goal = { position: T.Vector3, target: T.Vector3, up: T.Vector3, fov: number }
 
-const { clamp, damp, degToRad, lerp, smootherstep } = T.MathUtils
+const { clamp, damp, degToRad, lerp, radToDeg, smootherstep } = T.MathUtils
 const UP = new T.Vector3(0, 1, 0)
 const OPENING = 4.6 // seconds
 
@@ -58,6 +58,7 @@ export function createCamera() {
   const lens = new T.PerspectiveCamera(32, 1, .01, 160)
   const now: Goal = { position: new T.Vector3(), target: new T.Vector3(), up: UP.clone(), fov: 32 }
   const centre = { x: 0, y: 0 }
+  const room: Frame = { width: 0, height: 0, left: 0, bottom: 0 } // the frame the camera has settled on so far
   let current: View | undefined, arrived = false, clock = 0
   const turnBetween = new T.Quaternion(), still = new T.Quaternion()
 
@@ -71,7 +72,15 @@ export function createCamera() {
       if (view !== 'earth') clock = 0
       clock = Math.max(0, clock - elapsed)
       const opening = smootherstep(clock / OPENING, 0, 1), beside = frame.left > 0
-      const goal = view === 'ride' ? riding(ride, turn, beside ? .66 : .1) : resting(view, turn, frame, sun, opening)
+      // A new size does not move the globe at once: the camera eases from the old frame to the new one.
+      const settle = cut || !room.width ? 1 : 1 - Math.exp(-3.4 * elapsed)
+      let settled = true
+      for (const key of ['width', 'height', 'left', 'bottom'] as const) {
+        room[key] += (frame[key] - room[key]) * settle
+        if (Math.abs(frame[key] - room[key]) < .05) room[key] = frame[key]
+        else settled = false
+      }
+      const goal = view === 'ride' ? riding(ride, turn, beside ? .66 : .1) : resting(view, turn, room, sun, opening)
       // The concept is another scene, so there is no path to it.
       const jump = cut || !current || (view === 'helios') !== (current === 'helios')
       if (view !== current) arrived = false
@@ -92,19 +101,21 @@ export function createCamera() {
       if (near) arrived = true
       lens.up.copy(now.up)
       lens.position.copy(now.position)
-      lens.fov = now.fov
+      // The picture is laid out for `room` and kept at the top left of the canvas, px for px.
+      const wide = room.width / frame.width, tall = room.height / frame.height
+      lens.fov = 2 * radToDeg(Math.atan(Math.tan(degToRad(now.fov) / 2) / tall))
       lens.aspect = frame.width / frame.height
       lens.lookAt(now.target)
       lens.updateProjectionMatrix()
       // Move the middle of the picture to the middle of its free part.
-      const x = frame.left / frame.width, y = frame.bottom / frame.height
+      const x = room.left / room.width, y = room.bottom / room.height
       if (jump) Object.assign(centre, { x, y })
       else for (const [axis, value] of [['x', x], ['y', y]] as const) centre[axis] += (value - centre[axis]) * share
-      lens.projectionMatrix.elements[8]! -= centre.x
-      lens.projectionMatrix.elements[9]! -= centre.y
+      lens.projectionMatrix.elements[8]! -= centre.x * wide + wide - 1
+      lens.projectionMatrix.elements[9]! -= centre.y * tall + 1 - tall
       lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert()
       lens.updateMatrixWorld()
-      return !near || opening > 0
+      return !near || opening > 0 || !settled
     },
   }
 }

@@ -13,6 +13,9 @@ import { createSaver, STEPS } from './saver.ts'
 import { createSnow, snowfall } from './snow.ts'
 import { createSpacecraft } from './spacecraft.ts'
 
+// Where the user has turned the camera. Kept by stage.ts, so it survives a lost context.
+export type Pose = { view: View | undefined, yaw: number, pitch: number }
+
 export type SceneState = {
   view: View, date: Date, orbits: Orbit[], edge: number, pfu: number
   spacecraft: string // the satellite that measured the protons
@@ -43,7 +46,7 @@ async function loadMaps(renderer: T.WebGLRenderer, assets: string, width: number
 
 // `clear` tells how much of the picture is taken by text on the left and by buttons at the bottom.
 export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2RenderingContext, host: HTMLElement, assets: string,
-  clear: () => { left: number, bottom: number }, changed: () => void) {
+  clear: () => { left: number, bottom: number }, changed: () => void, turn: Pose) {
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: false })
   renderer.setClearColor(0x000000)
   let textures = await loadMaps(renderer, assets, 1024)
@@ -52,8 +55,9 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
   const craft = createSpacecraft(renderer), stars = createStars(), camera = createCamera(), labels = createLabels(host)
   const near = createNear(viewport, margin, maps, craft, stars), concept = createConcept(viewport, maps, craft, stars)
   const finish = createFinish(renderer), snow = createSnow(margin)
-  const turn = { yaw: 0, pitch: 0 }, frame: Frame = { width: 0, height: 0, left: 0, bottom: 0 }
-  let view: View | undefined, cut = true, calm = 1, settle = true, shown: SceneState | undefined, disposed = false
+  const frame: Frame = { width: 0, height: 0, left: 0, bottom: 0 }
+  let view = turn.view, cut = true, calm = 1, shown: SceneState | undefined, disposed = false
+  let windowSize = ''
   const away = [false, false] // satellites behind the globe
   const saver = createSaver(), step = () => STEPS[saver.level]!
 
@@ -62,8 +66,11 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     if (!width || !height) return
     // Bound the shaded area on very large screens.
     const ratio = Math.min(Math.min(2, devicePixelRatio) * step().sharpness, Math.sqrt(4.2e6 / (width * height)))
-    // A new size moves the names at once. A change of sharpness does not touch them.
-    settle ||= width !== frame.width || height !== frame.height
+    // The camera follows the window at once. It eases when only a text beside the picture took more or
+    // less room, and a change of sharpness does not move it at all.
+    const size = `${innerWidth} ${innerHeight}`
+    cut ||= size !== windowSize || Math.abs(height - frame.height) > height / 16
+    windowSize = size
     Object.assign(frame, { width, height }, clear())
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
@@ -71,9 +78,9 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     finish.glow = step().glow
     canvas.dataset.saving = String(saver.level) // for tests
     for (const size of [viewport.value, snow.viewport]) size.set(width, height)
-    cut = true
-    // Setting the size clears the canvas. Draw at once, so no empty frame is shown.
-    if (shown) draw(shown, 0)
+    // Setting the size clears the canvas. Draw at once, so no empty frame is shown. The camera may need
+    // more pictures to arrive, also while the replay is paused.
+    if (shown && draw(shown, 0)) changed()
   }
 
   function nearMarks(state: SceneState): Mark[] {
@@ -123,7 +130,7 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     if (!frame.width) return false
     if (state.view !== view) { turn.yaw = turn.pitch = 0; Object.assign(frame, clear()) }
     const changedView = state.view !== view
-    view = state.view
+    view = turn.view = state.view
     shown = state
     const helios = view === 'helios', ride = view === 'ride', fine = step().detail
     const [suncatcher] = state.orbits as [Orbit, Orbit], still = cut || state.reduced
@@ -145,8 +152,7 @@ export async function mountScene(canvas: HTMLCanvasElement, context: WebGL2Rende
     const falling = ride && state.exposed && !state.reduced ? snowfall(state.pfu, frame.width * frame.height) : 0
     moving = snow.draw(renderer, falling, state.seconds, elapsed, cut || changedView || state.reduced) || moving
     cut = false
-    moving = labels.show(helios ? conceptMarks(state) : nearMarks(state), camera.lens, frame, !helios, elapsed, settle || state.reduced) || moving
-    settle = false
+    moving = labels.show(helios ? conceptMarks(state) : nearMarks(state), camera.lens, frame, !helios, elapsed, still) || moving
     return moving
   }
 
