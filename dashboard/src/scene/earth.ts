@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { additive } from './blend.ts'
-import { glow, noise } from './glsl.ts'
+import { glow, noise, square } from './glsl.ts'
 
 export type Maps = Record<'day' | 'night' | 'clouds', T.IUniform<T.Texture>>
 
@@ -28,7 +28,7 @@ void main() {
   float cover = textureGrad(uClouds, uv, dx, dy).r;
   if (uOctaves > 0) cover = clamp(cover + fbm(o * 95., uOctaves) * 1.5 * cover * (1.25 - cover), 0., 1.);
   // Clouds throw a short shadow away from the Sun.
-  vec3 east = normalize(cross(vec3(0., 1., 0.), n)), north = cross(n, east);
+  vec3 east = normalize(cross(vec3(0., 1., 0.), n) + vec3(1e-9, 0., 0.)), north = cross(n, east);
   vec2 away = vec2(dot(uSun, east) / max(.12, length(o.xz)), dot(uSun, north)) * vec2(.5, 1.) * .0016;
   float shade = textureGrad(uClouds, uv + away, dx, dy).r * day;
 
@@ -47,7 +47,7 @@ void main() {
   color += vec3(1., .66, .32) * pow(city, 1.25) * 1.35 * smoothstep(.02, -.14, light) * (1. - cover * .75);
 
   // Air scatters blue light towards the limb.
-  float rim = 1. - max(dot(n, view), 0.);
+  float rim = max(1. - max(dot(n, view), 0.), 0.); // rounding can take the product above 1
   color = mix(color, vec3(.10, .26, .60) * (day * .95 + .012), pow(rim, 3.2) * .72);
   // Like a camera set for the bright ice: highlights are held back, dark parts stay as they are.
   color /= 1. + color * uShoulder;
@@ -60,6 +60,7 @@ uniform float uRadius, uReach;
 uniform vec3 uCentre, uSun;
 varying vec3 vWorld;
 ${glow}
+${square}
 void main() {
   vec3 ray = normalize(vWorld - cameraPosition), offset = cameraPosition - uCentre;
   vec3 closest = offset - ray * min(dot(offset, ray), 0.);
@@ -68,7 +69,7 @@ void main() {
   float height = max(r - 1., 0.) / uReach;
   float shell = exp(-height * 6.5) * (1. - smoothstep(.55, 1., height)) * smoothstep(.985, 1., r);
   // Low sun reddens the air right at the edge of the night.
-  vec3 tint = mix(vec3(.10, .30, .85), vec3(.85, .33, .10), exp(-pow((light + .04) / .12, 2.)) * exp(-height * 14.) * .7);
+  vec3 tint = mix(vec3(.10, .30, .85), vec3(.85, .33, .10), exp(-square((light + .04) / .12)) * exp(-height * 14.) * .7);
   gl_FragColor = emit(tint * shell * (day * .95 + .018));
 }`
 

@@ -48,3 +48,8 @@ float quiet(float x, float margin) { return margin > 0. ? mix(.12, 1., smoothste
 export const glow = /* glsl */`
 vec4 emit(vec3 light) { return vec4(light, 0.); }
 `
+
+// pow() is not defined for a base below zero, not even with the exponent 2.
+export const square = /* glsl */`
+float square(float x) { return x * x; }
+`

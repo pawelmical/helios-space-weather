@@ -8,6 +8,9 @@
 - `tools/fetch_storms.py` and `tools/build_earth_map.py`: fetch and check the storm data, build the Earth maps
 - `.github/workflows/pages.yml`: tests the dashboard and publishes it to GitHub Pages
 
+### Fixed
+- The 3D view no longer turns black for moments. Rounding could make a pixel at the middle of the globe or the Sun "not a number", and the glow spread it over the whole picture. The glow now leaves such pixels out
+
 ## [3.0.0-dev] - 2026-12-24
 
 HELIOS is being rebuilt around a new question: when protecting a computer in orbit from a solar storm is worth the cost. This entry covers stage 0, the clean-up. There are no v3 results yet.

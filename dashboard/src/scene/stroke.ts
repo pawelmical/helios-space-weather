@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { additive } from './blend.ts'
-import { glow } from './glsl.ts'
+import { glow, square } from './glsl.ts'
 
 // Screen-space line of constant CSS width between two moving points or along a fixed arc.
 const vertex = /* glsl */`
@@ -31,6 +31,7 @@ uniform vec3 uColor;
 uniform float uOpacity, uReach, uDash;
 varying float vShare, vSide, vDistance;
 ${glow}
+${square}
 void main() {
   #ifdef STRAIGHT
   // The line grows from the observer to the front and softens at both ends.
@@ -40,7 +41,7 @@ void main() {
   #elif defined(EVEN)
   float shape = 1.;
   #else
-  float shape = exp(-pow((vShare - .5) / .16, 2.)) * .85 + .15;
+  float shape = exp(-square((vShare - .5) / .16)) * .85 + .15;
   #endif
   float feather = 1. - smoothstep(.45, 1.1, abs(vSide));
   gl_FragColor = emit(uColor * shape * feather * uOpacity * smoothstep(.05, .4, vDistance));
