@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { DRAWN } from './constellation.ts'
 import { additive } from './blend.ts'
-import { glow, noise } from './glsl.ts'
+import { glow, noise, square } from './glsl.ts'
 
 // Styled after extreme-ultraviolet solar images: mottled plasma, bright active regions,
 // dark filaments and a limb that brightens because more corona lies along the line of sight.
@@ -11,6 +11,7 @@ uniform vec3 uSite, uSeen;
 uniform int uOctaves;
 varying vec3 vWorld, vNormal2;
 ${noise}
+${square}
 vec3 ramp(float x) {
   vec3 c = mix(vec3(.055, .010, .003), vec3(.33, .065, .010), smoothstep(0., .3, x));
   c = mix(c, vec3(.86, .29, .045), smoothstep(.22, .56, x));
@@ -20,7 +21,7 @@ vec3 ramp(float x) {
 }
 void main() {
   vec3 n = normalize(vWorld), view = normalize(cameraPosition - vWorld);
-  float mu = max(dot(normalize(vNormal2), view), 0.);
+  float mu = clamp(dot(normalize(vNormal2), view), 0., 1.); // rounding can take the product above 1
   // The equator turns faster than the poles.
   float turn = uTime * .022 * (1. - .22 * n.y * n.y);
   vec3 q = vec3(cos(turn) * n.x - sin(turn) * n.z, n.y, sin(turn) * n.x + cos(turn) * n.z);
@@ -31,7 +32,7 @@ void main() {
   float web = 1. - abs(noise(q * 2.7 + warp * 1.5 - slow * .6)) * 5.;
   float gate = smoothstep(.02, .3, noise(q * 1.9 + 31.));
   // Active regions gather in two belts either side of the equator.
-  float belts = exp(-pow((abs(n.y) - .3) / .17, 2.));
+  float belts = exp(-square((abs(n.y) - .3) / .17));
   float region = smoothstep(.06, .34, noise(q * 2.35 + 7.3)) * belts;
   float knots = smoothstep(.0, .5, fbm(q * 13. + warp * 6. + slow * 1.5, uOctaves) + .12);
   float filament = smoothstep(.55, 1., web) * gate * (1. - region) * smoothstep(.95, .5, abs(n.y));
@@ -41,14 +42,14 @@ void main() {
   // The region where the flare of the selected storm started.
   float reach = distance(n, uSite);
   float along = dot(n - uSite, normalize(cross(vec3(0., 1., 0.), uSite)));
-  float ribbon = exp(-pow((abs(n.y - uSite.y - .25 * along + warp.y * .08) - .035) / .028, 2.));
+  float ribbon = exp(-square((abs(n.y - uSite.y - .25 * along + warp.y * .08) - .035) / .028));
   heat += uFlare * (exp(-reach * reach * 26.) * (.45 + knots * .5) + ribbon * exp(-reach * reach * 34.) * 1.1);
   heat *= .74 + .34 * mu;
   vec3 light = ramp(heat);
   light += vec3(1., .47, .13) * pow(1. - mu, 2.6) * (.62 + mottle * .9);
   // The half that a chosen observer can see stays lit, up to 90° from the point below it.
-  float seen = dot(n, uSeen), line = exp(-pow(seen / .012, 2.));
-  light = pow(1. - exp(-light * 1.45), vec3(1.86)) * 1.5;
+  float seen = dot(n, uSeen), line = exp(-square(seen / .012));
+  light = pow(max(1. - exp(-light * 1.45), 0.), vec3(1.86)) * 1.5;
   light *= mix(1., mix(.045, 1.12, smoothstep(-.012, .012, seen)), uSeeing);
   gl_FragColor = vec4(light + vec3(.37, .75, .97) * line * uSeeing * .8, 1.);
 }`
@@ -72,7 +73,7 @@ void main() {
   float streamer = noise(dir * 3.1 + sway * .8 + vec3(0., slow, 0.)) * .5 + .5;
   float ray2 = noise(dir * 13. + sway * 2. - slow) * .5 + .5;
   float equator = mix(.55, 1.15, exp(-dir.y * dir.y * 3.2));
-  float body = pow(max(r, .9), -2.5) * (.36 + 1.05 * pow(streamer, 2.4) * equator) * (.74 + .52 * ray2);
+  float body = pow(max(r, .9), -2.5) * (.36 + 1.05 * pow(max(streamer, 0.), 2.4) * equator) * (.74 + .52 * ray2);
   float inner = exp(-(r - 1.) * 9.5) * (.75 + .5 * noise(dir * 8. + slow * 3.));
   float edge = 1. - smoothstep(2.2, 4.6, r);
   float flare = uFlare * exp(-distance(closest / uRadius, uSite) * 3.1);

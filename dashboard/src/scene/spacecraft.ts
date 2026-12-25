@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { square } from './glsl.ts'
 
 // Generic hardware at an exaggerated size. The shapes are illustrative, not the real designs.
 export type Craft = 'suncatcher' | 'starcloud' | 'goes' | 'observer'
@@ -62,10 +63,11 @@ function reflections(renderer: T.WebGLRenderer) {
     vertexShader: 'varying vec3 v; void main() { v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
       varying vec3 v;
+      ${square}
       void main() {
         float up = normalize(v).y;
         vec3 light = mix(vec3(.30, .42, .60), vec3(.012, .016, .024), smoothstep(-.42, -.34, up));
-        gl_FragColor = vec4(light + vec3(.3, .6, 1.) * exp(-pow((up + .36) / .04, 2.)), 1.);
+        gl_FragColor = vec4(light + vec3(.3, .6, 1.) * exp(-square((up + .36) / .04)), 1.);
       }`,
   })
   scene.add(new T.Mesh(geometry, material))
